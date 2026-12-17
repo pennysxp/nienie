@@ -44,6 +44,7 @@
     <button type="button" data-f="crisp" class="on" aria-pressed="true">袋装脆皮</button>
     <button type="button" data-f="soft" aria-pressed="false">软糯裸捏</button>
     <button type="button" data-f="bun" aria-pressed="false">胖团子</button>
+    <button type="button" data-f="doll" aria-pressed="false">娃娃</button>
   </div>
   <div class="row chips" id="chips" role="group" aria-label="款式"></div>
   <div class="row">
@@ -414,7 +415,7 @@ function poke(q, k) {                                                    // 按�
 const unit = e => ({ x: (e.clientX - cx) / R, y: (e.clientY - cy) / R });
 cv.addEventListener('pointerdown', e => {
   if (form === 'soft') return softDown(e);
-  if (form === 'bun') return bunDown(e);
+  if (form === 'bun' || form === 'doll') return bunDown(e);
   const p = unit(e); audio();
   if (!inside(p.x, p.y)) return;
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -423,7 +424,7 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   if (form === 'soft') return softMove(e);
-  if (form === 'bun') return bunMove(e);
+  if (form === 'bun' || form === 'doll') return bunMove(e);
   const q = pointers.get(e.pointerId); if (!q) return;
   const p = unit(e), d = Math.hypot(p.x - q.x, p.y - q.y);
   q.x = p.x; q.y = p.y; q.rub = Math.min(.5, q.rub + d * 1.6); q.travel += d; q.ink = Math.min(.12, q.ink + d * .12);
@@ -432,7 +433,7 @@ cv.addEventListener('pointermove', e => {
     for (const c of cells) if (c.st >= 2 && Math.hypot(c.wx - q.x, c.wy - q.y) < .3) { ev.ticks++; break; }
   }
 });
-function lift(e) { if (form === 'soft') return softUp(e); if (form === 'bun') return bunUp(e); const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7; poke(q, .22); }
+function lift(e) { if (form === 'soft') return softUp(e); if (form === 'bun' || form === 'doll') return bunUp(e); const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7; poke(q, .22); }
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 document.getElementById('btn-new').addEventListener('click', () => { unlock(); fresh(); sfx.fresh(); });
@@ -443,22 +444,22 @@ bs.addEventListener('click', () => {
   if (soundOn) { unlock(); sfx.crack(1); }
 });
 const chips = document.getElementById('chips'), forms = document.getElementById('forms');
-function fresh() { if (form === 'soft') softNew(); else if (form === 'bun') bunNew(); else newToy(); }
+function fresh() { if (form === 'soft') softNew(); else if (form === 'bun' || form === 'doll') bunNew(); else { rantEl.classList.remove('show'); newToy(); } }
 function buildChips() {                           // 款式按钮跟着当前的形式换
   chips.textContent = '';
-  const set = form === 'soft' ? [SORDER, SOFT, softMode] : form === 'bun' ? [BORDER, BUN, bunMode] : [ORDER, STYLES, mode], cur = set[2], f = form;
+  const set = form === 'soft' ? [SORDER, SOFT, softMode] : form === 'bun' ? [BORDER, BUN, bunMode] : form === 'doll' ? [DORDER, OUTFITS, dollMode] : [ORDER, STYLES, mode], cur = set[2], f = form;
   for (const k of [...set[0], 'blind']) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
     b.textContent = k === 'blind' ? '盲盒' : set[1][k].chip;
     b.classList.toggle('on', k === cur); b.setAttribute('aria-pressed', String(k === cur));
-    b.addEventListener('click', () => { if (f === 'soft') softMode = k; else if (f === 'bun') bunMode = k; else mode = k; buildChips(); unlock(); fresh(); sfx.fresh(); });
+    b.addEventListener('click', () => { if (f === 'soft') softMode = k; else if (f === 'bun') bunMode = k; else if (f === 'doll') dollMode = k; else mode = k; buildChips(); unlock(); fresh(); sfx.fresh(); });
     chips.appendChild(b);
   }
 }
 for (const b of forms.children) b.addEventListener('click', () => {
   form = b.dataset.f; pointers.clear();
   for (const o of forms.children) { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }
-  document.getElementById('sub').textContent = form === 'soft' ? '按住、点、搓、拉都试试。' : form === 'bun' ? '按扁它，拉长它，松手会弹回来。' : '按住不放，先裂后碎再压扁。捏烂了就换一颗。';
+  document.getElementById('sub').textContent = form === 'soft' ? '按住、点、搓、拉都试试。' : form === 'bun' ? '按扁它，拉长它，松手会弹回来。' : form === 'doll' ? '捏它，扯它的衣服和包。' : '按住不放，先裂后碎再压扁。捏烂了就换一颗。';
   buildChips(); unlock(); fresh(); sfx.fresh();
 });
 
@@ -783,12 +784,21 @@ const BUN = {
   paw: { chip: '猫爪', name: '猫爪', bg: '#FCEEF0', body: [255, 247, 242], edge: [233, 204, 194], pad: [255, 160, 180], pitch: 1.05 },
   chick: { chip: '小鸡团子', name: '小鸡团子', bg: '#FFF5DC', body: [255, 226, 118], edge: [238, 184, 60], pitch: 1.25 },
 };
+BUN.capy = { chip: '噜噜', name: '噜噜二创', bg: '#E6F3DA', body: [250, 204, 96], edge: [232, 166, 56], pitch: .95 };
+const OUTFITS = {
+  daily: { chip: '短裤挎包', items: [['shorts', '#84AEE0'], ['bag', '#8DB7E8'], ['orange', '#F7922A']] },
+  school: { chip: '背带裤书包', items: [['overalls', '#5B8DB8'], ['pack', '#E57A44'], ['bow', '#E84D6A'], ['orange', '#F7922A']] },
+  hero: { chip: '披风皇冠', items: [['cape', '#D64545'], ['shorts', '#4A4A6A'], ['crown', '#F5C542'], ['glasses', '#2B2B2B']] },
+};
+const DORDER = ['daily', 'school', 'hero'], INAME = { shorts: '短裤', overalls: '背带裤', bag: '挎包', pack: '书包', cap: '帽子', crown: '皇冠', bow: '蝴蝶结', cape: '披风', glasses: '墨镜', orange: '橘子' };
+let dollMode = 'daily', lastDoll = '';
 const BORDER = ['paw', 'chick'], BASE = .72, TOES = [-1.05, -.37, .37, 1.05];
 let bn = null, lastBun = '', bunMode = 'paw';
 function bunNew() {
-  let key = bunMode;
-  if (key === 'blind') { do { key = BORDER[Math.floor(Math.random() * BORDER.length)]; } while (key === lastBun); }
-  lastBun = key;
+  let key = bunMode, fit = null;
+  if (form === 'doll') { key = 'capy'; fit = dollMode; if (fit === 'blind') { do { fit = DORDER[Math.floor(Math.random() * DORDER.length)]; } while (fit === lastDoll); } lastDoll = fit; }
+  else { if (key === 'blind') { do { key = BORDER[Math.floor(Math.random() * BORDER.length)]; } while (key === lastBun); } lastBun = key; }
+  rantEl.classList.toggle('show', form === 'doll');
   const T = BUN[key];
   document.body.style.background = T.bg; document.getElementById('name').textContent = T.name; PITCH = 1.18 * T.pitch;
   const rest = [];
@@ -796,15 +806,44 @@ function bunNew() {
     const a = i / 84 * TAU, c = Math.cos(a), s = Math.sin(a); let r;
     if (key === 'paw') { r = 1 / Math.hypot(c / .84, s / .64);
       for (const ta of TOES) { let d = a - (-Math.PI / 2 + ta); while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; r += (Math.abs(ta) > .6 ? .15 : .2) * Math.exp(-(d / .2) * (d / .2)); } }
+    else if (key === 'capy') { const el = (x0, y0, rx, ry) => { const A = c * c / (rx * rx) + s * s / (ry * ry), B = -2 * (c * x0 / (rx * rx) + s * y0 / (ry * ry)), C = x0 * x0 / (rx * rx) + y0 * y0 / (ry * ry) - 1; return (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A); };
+      r = Math.max(el(0, -.28, .86, .6), el(0, .34, .56, .44)); }
     else { const n = 2.35; r = 1 / Math.pow(Math.pow(Math.abs(c / .8), n) + Math.pow(Math.abs(s / .72), n), 1 / n); if (s > 0) r *= 1 - .06 * s * s; }
     rest.push({ x: c * r, y: s * r });
   }
+  if (key === 'capy') for (let k = 0; k < 5; k++) { const o = rest.map(p => ({ x: p.x, y: p.y })), n = o.length; for (let i = 0; i < n; i++) { rest[i].x = (o[(i + n - 1) % n].x + o[i].x * 2 + o[(i + 1) % n].x) / 4; rest[i].y = (o[(i + n - 1) % n].y + o[i].y * 2 + o[(i + 1) % n].y) / 4; } }
   let maxY = -9; for (const p of rest) maxY = Math.max(maxY, p.y);
   const oy = BASE - maxY; let top = 9; for (const p of rest) { p.y += oy; top = Math.min(top, p.y); }
-  bn = { T, key, rest, cur: rest.map(p => ({ x: p.x, y: p.y })), oy, top, grabs: [], sq: 0, sv: 0, flat: false, n: 0, parts: [], blink: rnd(1.5, 3.5), sp: 0, spv: 0, time: 0, net: 0, daze: 0 };
+  bn = { T, key, rest, cur: rest.map(p => ({ x: p.x, y: p.y })), oy, top, grabs: [], sq: 0, sv: 0, flat: false, n: 0, parts: [], blink: rnd(1.5, 3.5), sp: 0, spv: 0, time: 0, net: 0, daze: 0, mad: 0, items: [], scraps: [], off: 0 };
+  if (fit) { const hy = oy - .28, bc = oy + .34, HIT = { shorts: [0, bc + .26, .5], overalls: [0, bc + .1, .56], bag: [-.5, bc + .2, .34], pack: [0, bc - .12, .42], cap: [0, top + .1, .42], crown: [0, top + .08, .4], bow: [0, oy + .02, .24], cape: [0, bc + .05, .8], glasses: [0, hy - .22, .42], orange: [0, top - .02, .34] };
+    for (const [type, col] of OUTFITS[fit].items) { const h = HIT[type], rips = []; for (let i = 0; i < 3; i++) rips.push([h[0] + rnd(-.3, .3), h[1] + rnd(-.12, .12), rnd(-.6, .6)]);
+      bn.items.push({ type, col, x: h[0], y: h[1], r: h[2], s: 0, st: 0, rips }); }
+    document.getElementById('name').textContent = T.name + ' · ' + OUTFITS[fit].chip; }
   pointers.clear(); pop = 0; made++; document.getElementById('count').textContent = made; bunStat();
 }
-function bunStat() { document.getElementById('shellStat').textContent = bn.n ? '捏扁了 ' + bn.n + ' 下' : '还没下手'; }
+function bunStat() { const b = bn; let t = b.n ? '捏扁了 ' + b.n + ' 下' : '还没下手';
+  if (b.items.length) t = b.off >= b.items.length ? '全扯光了 · 捏扁 ' + b.n + ' 下' : b.off ? t + ' · 扯掉 ' + b.off + ' 件' : t; document.getElementById('shellStat').textContent = t; }
+// 右下角的小豚豚：衣服被扯掉的时候跳出来骂一句
+const rantEl = document.createElement('div'); rantEl.id = 'rant';
+rantEl.innerHTML = '<div class="bub">他噜噜的！</div><svg viewBox="0 0 100 100"><ellipse cx="50" cy="93" rx="30" ry="5" fill="rgba(80,60,40,.2)"/><ellipse class="kick" cx="74" cy="84" rx="11" ry="7" fill="#EDB040"/><ellipse cx="34" cy="88" rx="11" ry="6" fill="#EDB040"/><ellipse cx="24" cy="26" rx="7" ry="6" fill="#EDB040"/><ellipse cx="76" cy="26" rx="7" ry="6" fill="#EDB040"/><path d="M14 52c0-22 16-34 36-34s36 12 36 34c0 8-4 14-8 18 2 14-8 22-28 22s-30-8-28-22c-4-4-8-10-8-18z" fill="#FACC60"/><ellipse cx="50" cy="15" rx="11" ry="8" fill="#F7922A"/><ellipse cx="50" cy="63" rx="29" ry="18" fill="#FA9318"/><path class="mouth" d="M41 64q9 12 18 0z" fill="#7A2E2E"/><circle cx="32" cy="40" r="5.5" fill="#EDEAF7"/><circle cx="68" cy="40" r="5.5" fill="#EDEAF7"/><circle cx="32" cy="40" r="4" fill="#3B2A20"/><circle cx="68" cy="40" r="4" fill="#3B2A20"/><path d="M24 29l14 5M76 29l-14 5" stroke="#3B2A20" stroke-width="3.4" stroke-linecap="round"/><path d="M82 20l5-7M88 26l8-3M84 13l1-8" stroke="#E8604C" stroke-width="3" stroke-linecap="round"/></svg>';
+document.body.appendChild(rantEl);
+{ const st = document.createElement('style'); st.textContent = '#rant{position:fixed;right:max(10px,calc(50% - 330px));bottom:calc(176px + env(safe-area-inset-bottom));width:84px;display:none;pointer-events:none;z-index:3}#rant.show{display:block}#rant svg{display:block;width:100%;transform-origin:50% 95%;animation:rbob 2s ease-in-out infinite;opacity:.85}#rant.go svg{animation:rstomp .2s linear infinite;opacity:1}#rant .kick{transform-origin:60px 84px}#rant.go .kick{animation:rkick .2s linear infinite}#rant .mouth{display:none}#rant.go .mouth{display:inline}#rant .bub{position:absolute;right:58px;top:-22px;white-space:nowrap;background:#fff;border:2px solid #3B2A20;border-radius:14px 14px 4px 14px;padding:5px 10px;font-size:15px;font-weight:700;color:#3B2A20;opacity:0;transform:scale(.5);transform-origin:100% 100%;transition:opacity .12s,transform .16s cubic-bezier(.3,1.6,.6,1)}#rant.go .bub{opacity:1;transform:none}@keyframes rbob{50%{transform:scaleY(.96)}}@keyframes rstomp{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-7px) rotate(4deg)}}@keyframes rkick{50%{transform:translate(9px,-9px) rotate(-25deg)}}'; document.head.appendChild(st); }
+let rantT = 0, rantOff = 0;
+function rantGo() {
+  const n = performance.now(); if (n - rantT < 900) return; rantT = n;
+  rantEl.classList.add('go'); clearTimeout(rantOff); rantOff = setTimeout(() => rantEl.classList.remove('go'), 1500);
+  try { if (soundOn && window.speechSynthesis) { const u = new SpeechSynthesisUtterance('他噜噜的'); u.lang = 'zh-CN'; u.rate = 1.3; u.pitch = 1.6; u.volume = 1; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (e) {}
+}
+function rip(k) { if (!okA()) return; const t = ac.currentTime + .002; hit(t, .1 * k, 'bandpass', 1400, 4200, 1.1, .32, .004); for (let i = 0; i < 5; i++) hit(t + rnd(.01, .1 * k), .008, 'bandpass', rnd(2600, 5200), 0, 1.2, rnd(.08, .16)); }
+function bunTear(gb, amt) {                       // 手抓着的那一件：先扯破，再整件扯掉，碎布落在台面上
+  const b = bn; let best = null, bd = 1;
+  for (const it of b.items) { if (it.st > 1) continue; const d = Math.hypot(gb.x - it.x, gb.y - it.y) / it.r * (it.type === 'cape' ? 1.25 : 1); if (d < bd) { bd = d; best = it; } }
+  if (!best) return; best.s += amt;
+  if (best.st === 0 && best.s > .5) { best.st = 1; rip(.7); buzz(16); }
+  else if (best.st === 1 && best.s > 1.05) { best.st = 2; b.off++; b.mad = 1.8; rip(1.5); buzz([22, 30, 30]); bunStat(); rantGo();
+    for (let i = 0; i < 11; i++) b.scraps.push({ x: best.x + rnd(-.3, .3), y: best.y + rnd(-.15, .15), vx: rnd(-1.8, 1.8) + gb.ox * 1.5, vy: rnd(-2.4, -.6), rot: rnd(0, TAU), vr: rnd(-9, 9), c: best.col, w: rnd(.05, .11), h: rnd(.03, .07), fl: BASE + rnd(-.02, .1) });
+    if (b.scraps.length > 90) b.scraps.splice(0, b.scraps.length - 90); }
+}
 function bunMap(x, y) {                           // 团子上的每个点：先整体压扁，再被手指拖着走，底部粘在台面上
   const b = bn, sx = 1 + .45 * b.sq, sy = 1 - .5 * b.sq, a = clamp((BASE - y) / .5, 0, 1); let dx = 0, dy = 0;
   for (const gb of b.grabs) { const ax = x - gb.x, ay = y - gb.y, w = Math.exp(-(ax * ax + ay * ay) / .22); dx += gb.ox * w; dy += gb.oy * w; }
@@ -815,7 +854,7 @@ function chirp(k) { if (!okA()) return; const t = ac.currentTime + .002; tone(t,
 function boop() { if (!okA()) return; const t = ac.currentTime + .002; tone(t, .05, 1300, 2100, .05, .004); }
 function bunDown(e) {
   const p = bunit(e), b = bn; audio();
-  if (!inPoly(p.x, p.y, b.cur)) return;
+  if (!inPoly(p.x, p.y, b.cur) && !b.items.some(it => it.st < 2 && Math.hypot(p.x - it.x, p.y - it.y) < it.r * .75)) return;   // 包和橘子露在身体外面，也能直接抓
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   const sx = 1 + .45 * b.sq, sy = 1 - .5 * b.sq;
   const gb = { x: p.x / sx, y: clamp(BASE - (BASE - p.y) / sy, b.top, BASE - .12), ox: 0, oy: 0, vx: 0, vy: 0, held: true };
@@ -827,7 +866,7 @@ function bunMove(e) {
   const p = bunit(e); q.chunk += Math.hypot(p.x - q.x, p.y - q.y); q.x = p.x; q.y = p.y;
   let ox = p.x - q.sx, oy = p.y - q.sy; const d = Math.hypot(ox, oy); if (d > 1.25) { ox *= 1.25 / d; oy *= 1.25 / d; }
   q.g.ox = ox; q.g.oy = Math.min(oy, .25);
-  if (q.chunk > .1) { q.chunk = 0; ev.rub++; }
+  if (q.chunk > .1) { if (bn.items.length) bunTear(q.g, q.chunk * .75); q.chunk = 0; ev.rub++; }
 }
 function bunUp(e) {
   const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); q.g.held = false;
@@ -836,7 +875,9 @@ function bunUp(e) {
 function bunStep(dt) {
   const b = bn; b.time += dt; if (pop < 1) pop = Math.min(1, pop + dt * 3.2);
   let net = 0; for (const q of pointers.values()) { q.h += dt; q.s = Math.min(1, q.s + dt * 6); net = Math.max(net, Math.hypot(q.g.ox, q.g.oy)); }
-  b.net = net;
+  b.net = net; if (b.items.length) for (const q of pointers.values()) bunTear(q.g, dt * .32 * clamp(b.sq, 0, 1));
+  if (b.mad > 0) b.mad -= dt;
+  for (const p of b.scraps) { if (p.land) continue; p.vy += 5 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; p.vx *= Math.exp(-1.5 * dt); if (p.y > p.fl && p.vy > 0) { p.y = p.fl; p.land = true; } }
   const tgt = pointers.size ? clamp(1 - net / .5, 0, 1) : .012 * Math.sin(b.time * 2.2), k = pointers.size ? 80 : 150, c = pointers.size ? 13 : 7.5;
   b.sv += ((tgt - b.sq) * k - b.sv * c) * dt; b.sq = clamp(b.sq + b.sv * dt, -.3, 1.08);
   for (let i = b.grabs.length - 1; i >= 0; i--) { const gb = b.grabs[i]; if (gb.held) continue;      // 松手：弹回去，晃几下
@@ -870,17 +911,19 @@ function bunDraw() {
     for (const d of [-.5, 0, .5]) { g.save(); g.translate(tx, ty); g.rotate(d + b.sv * .04); ell(0, -S * .07, S * .035, S * .09); g.fill(); g.restore(); }
     for (const d of [-1, 1]) { const [wx, wy] = M(d * .76, b.oy + .12); g.save(); g.translate(wx, wy); g.rotate(d * (-.25 - q0 * .9 - b.sp * .25)); g.fillStyle = shade(-.04, T.edge); ell(d * S * .04, 0, S * .1, S * .17); g.fill(); g.restore(); }
   }
+  if (b.key === 'capy') capyBack(b, S, X, Y, M, ell);
   // 身体
   body(); const bw0 = maxX - minX, bh0 = BASE - minY;
   let gr = g.createRadialGradient(X(minX + bw0 * .36), Y(minY + bh0 * .3), S * .05, X(minX + bw0 * .5), Y(minY + bh0 * .55), S * Math.max(bw0, bh0) * .72); gr.addColorStop(0, shade(.55, T.body)); gr.addColorStop(.55, rgba(T.body, 1)); gr.addColorStop(1, rgba(T.edge, 1));
   g.fillStyle = gr; g.fill();
   g.save(); body(); g.clip();
   for (const q of pointers.values()) { const r = S * .34; gr = g.createRadialGradient(X(q.x), Y(q.y), 0, X(q.x), Y(q.y), r); gr.addColorStop(0, `rgba(120,70,70,${.16 * q.s})`); gr.addColorStop(1, 'rgba(120,70,70,0)'); g.fillStyle = gr; ell(X(q.x), Y(q.y), r, r); g.fill(); }
-  { const [lx, ly] = M(-.3, b.top + (b.key === 'paw' ? .42 : .2)); g.fillStyle = 'rgba(255,255,255,.75)'; ell(lx, ly, S * .2 * (1 + .3 * q0), S * .07 * (1 - .3 * q0), -.4); g.fill(); }
+  { const [lx, ly] = M(-.3, b.top + (b.key === 'paw' ? .42 : .2)); g.fillStyle = b.key === 'capy' ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.75)'; ell(lx, ly, S * .2 * (1 + .3 * q0), S * .07 * (1 - .3 * q0), -.4); g.fill(); }
   g.restore();
   g.lineWidth = 1.2; g.strokeStyle = rgba(mix(T.edge, [120, 80, 70], .25), .7); body(); g.stroke();
   const sxk = 1 + .3 * q0, syk = 1 - .28 * q0;
-  if (b.key === 'paw') {
+  if (b.key === 'capy') capyFront(b, S, X, Y, M, ell, body, sxk, syk, q0);
+  else if (b.key === 'paw') {
     const padFill = (px, py, r) => { const gd = g.createRadialGradient(px - r * .3, py - r * .4, r * .1, px, py, r * 1.3); gd.addColorStop(0, '#FFD0DA'); gd.addColorStop(.65, '#FF9FB3'); gd.addColorStop(1, '#EC7C96'); g.fillStyle = gd; };
     TOES.forEach(ta => {
       const big = Math.abs(ta) < .6, rr = big ? .6 : .56, x0 = Math.sin(ta) * .84 * rr + Math.sign(ta) * b.sp * .07 * (big ? .5 : 1), y0 = b.oy - Math.cos(ta) * .64 * rr - (big ? .13 : .04);
@@ -906,6 +949,85 @@ function bunDraw() {
     for (const p of b.parts) { g.save(); g.translate(X(p.x), Y(p.y)); g.rotate(p.rot); g.globalAlpha = clamp(1.6 - p.t, 0, 1); g.fillStyle = shade(.15, T.body); ell(0, 0, S * .06, S * .022); g.fill(); g.restore(); }
   }
 }
+
+// ---------- 水豚娃娃：身体和穿戴 ----------
+function capyBack(b, S, X, Y, M, ell) {
+  const T = b.T, hy = b.oy - .28, bc = b.oy + .34, it = k => b.items.find(i => i.type === k && i.st < 2);
+  const poly = pts => { g.beginPath(); pts.forEach((p, i) => { const m = M(p[0], p[1]); i ? g.lineTo(m[0], m[1]) : g.moveTo(m[0], m[1]); }); g.closePath(); };
+  let c = it('cape');
+  if (c) { const pts = [[-.34, b.oy - .02], [-.78, bc + .1], [-.98, BASE + .02]]; const n = c.st ? 5 : 9;
+    for (let i = 1; i < n; i++) pts.push([-.98 + 1.96 * i / 9, BASE + (i % 2 ? -.02 - (c.st ? .22 : .05) : .03)]);
+    if (!c.st) pts.push([.98, BASE + .02], [.78, bc + .1]); else pts.push([.1, bc + .2]);
+    pts.push([.34, b.oy - .02]); g.fillStyle = c.col; poly(pts); g.fill(); g.strokeStyle = 'rgba(60,20,20,.35)'; g.lineWidth = 1.2; g.stroke(); }
+  c = it('pack');
+  if (c) { const m = M(0, bc - .02); g.save(); g.translate(m[0], m[1]); g.rotate(c.st ? .22 : 0); g.fillStyle = c.col; rrect(-S * .8, -S * .42, S * 1.6, S * .8, S * .2); g.fill(); g.strokeStyle = 'rgba(60,30,10,.4)'; g.lineWidth = 1.2; g.stroke(); g.restore(); }
+  for (const d of [-1, 1]) { const lx = X(d * .25 * (1 + .3 * clamp(b.sq, 0, 1)));
+    g.fillStyle = rgba(T.edge, 1); rrect(lx - S * .15, Y(BASE) - S * .16, S * .3, S * .3, S * .1); g.fill(); g.fillStyle = rgba(T.body, 1); rrect(lx - S * .13, Y(BASE) - S * .16, S * .26, S * .27, S * .09); g.fill();
+    const m = M(d * .78, hy - .3); g.save(); g.translate(m[0], m[1]); g.rotate(d * .65); g.fillStyle = rgba(T.body, 1); g.strokeStyle = rgba(T.edge, .8); g.lineWidth = 1.2; ell(0, 0, S * .1, S * .15); g.fill(); g.stroke(); g.fillStyle = 'rgba(245,170,90,.6)'; ell(0, S * .01, S * .05, S * .09); g.fill(); g.restore(); }
+}
+function capyFront(b, S, X, Y, M, ell, body, sxk, syk, q0) {
+  const T = b.T, hy = b.oy - .28, bc = b.oy + .34, ink = '#3B2A20', it = k => b.items.find(i => i.type === k && i.st < 2);
+  const poly = pts => { g.beginPath(); pts.forEach((p, i) => { const m = M(p[0], p[1]); i ? g.lineTo(m[0], m[1]) : g.moveTo(m[0], m[1]); }); g.closePath(); };
+  const line = (a, c2) => { const p = M(a[0], a[1]), q = M(c2[0], c2[1]); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); };
+  const rips = c => { if (!c.st) return; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const r of c.rips) { const m = M(r[0], r[1]); g.save(); g.translate(m[0], m[1]); g.rotate(r[2]); g.beginPath(); for (let i = 0; i <= 6; i++) { const x = (i / 6 - .5) * S * .34, y = (i % 2 ? -1 : 1) * S * .035; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.strokeStyle = rgba(T.body, 1); g.lineWidth = S * .05; g.stroke(); g.strokeStyle = 'rgba(40,30,30,.35)'; g.lineWidth = 1; g.stroke(); g.restore(); } };
+  // 贴身的衣服：跟着身体一起变形，裁在身体轮廓里
+  g.save(); body(); g.clip();
+  let c = it('overalls') || it('shorts');
+  if (c) { g.fillStyle = c.col; poly([[-.9, bc + .1], [-.3, bc + .14], [.3, bc + .14], [.9, bc + .1], [.9, BASE + .2], [-.9, BASE + .2]]); g.fill();
+    if (c.type === 'overalls') { poly([[-.3, bc - .2], [.3, bc - .2], [.32, bc + .16], [-.32, bc + .16]]); g.fill(); g.strokeStyle = c.col; g.lineWidth = S * .09; g.lineCap = 'butt';
+      line([-.24, bc - .18], [-.42, bc - .5]); if (!c.st) line([.24, bc - .18], [.42, bc - .5]);
+      g.fillStyle = '#F6D365'; for (const d of c.st ? [-1] : [-1, 1]) { const m = M(d * .24, bc - .15); ell(m[0], m[1], S * .04, S * .04); g.fill(); }
+      g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; poly([[-.14, bc - .1], [.14, bc - .1], [.14, bc + .06], [-.14, bc + .06]]); g.stroke(); }
+    g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = S * .03; line([-.9, bc + .15], [-.3, bc + .19]); line([-.3, bc + .19], [.3, bc + .19]); line([.3, bc + .19], [.9, bc + .15]);
+    g.strokeStyle = 'rgba(30,30,60,.25)'; g.lineWidth = 1.5; line([0, bc + .2], [0, BASE + .1]); rips(c); }
+  c = it('pack'); if (c) { g.strokeStyle = shade(-.2, [229, 122, 68]); g.lineWidth = S * .075; g.lineCap = 'butt'; line([-.3, bc - .5], [-.38, bc + .12]); if (!c.st) line([.3, bc - .5], [.38, bc + .12]); }
+  c = it('bag'); if (c && !c.st) { g.strokeStyle = '#DDE28E'; g.lineWidth = S * .05; line([.5, bc - .4], [-.5, bc + .16]); }
+  g.restore();
+  // 脸：下半张是一大块橙色的嘴套，眼睛圆圆的在上面
+  g.save(); body(); g.clip();
+  { const mz = M(0, hy + .17), rx = S * .7 * sxk, ry = S * .4 * syk; g.save(); g.translate(mz[0], mz[1]); g.scale(1, ry / rx);
+    const gd = g.createRadialGradient(0, -rx * .15, rx * .1, 0, 0, rx); gd.addColorStop(0, '#FFA126'); gd.addColorStop(.78, '#FA9216'); gd.addColorStop(.93, 'rgba(250,146,22,.75)'); gd.addColorStop(1, 'rgba(250,160,50,0)');
+    g.fillStyle = gd; g.beginPath(); g.arc(0, 0, rx, 0, TAU); g.fill(); g.restore(); }
+  g.restore();
+  g.strokeStyle = '#8A3F10'; g.fillStyle = ink; g.lineCap = 'round'; g.lineJoin = 'round';
+  const mo = M(0, hy + .3), mad = b.mad > 0, mw = S * .2 * sxk;
+  if (mad) { g.fillStyle = '#7A2E2E'; g.beginPath(); g.moveTo(mo[0] - mw * .8, mo[1] - S * .04); g.quadraticCurveTo(mo[0], mo[1] + S * .2, mo[0] + mw * .8, mo[1] - S * .04); g.closePath(); g.fill(); g.fillStyle = '#F28A8A'; ell(mo[0], mo[1] + S * .05, mw * .3, S * .03); g.fill(); }
+  else { g.lineWidth = S * .016; g.beginPath(); g.moveTo(mo[0] - mw, mo[1] - S * .02); g.quadraticCurveTo(mo[0], mo[1] + S * .07, mo[0] + mw, mo[1] - S * .03); g.stroke(); }
+  g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = S * .032;
+  const shades = it('glasses');
+  for (const d of [-1, 1]) { const e = M(d * .36, hy - .22), z = S * .062; if (shades && !(shades.st && d > 0)) continue;
+    if (q0 > .3) { g.beginPath(); g.moveTo(e[0] - d * z, e[1] - z * .8); g.lineTo(e[0] + d * z * .7, e[1]); g.lineTo(e[0] - d * z, e[1] + z * .8); g.stroke(); }
+    else if (b.blink < 0 && !mad) { g.beginPath(); g.moveTo(e[0] - z, e[1]); g.lineTo(e[0] + z, e[1]); g.stroke(); }
+    else { const wide = b.net > .35 || b.daze > 0; g.fillStyle = '#EFECF8'; ell(e[0], e[1], z * 1.5, z * 1.5); g.fill(); g.fillStyle = '#8D9CCB'; ell(e[0] + d * z * .1, e[1], z * 1.22, z * 1.22); g.fill();
+      g.fillStyle = ink; ell(e[0] + d * z * .12, e[1], z * (wide ? .55 : 1), z * (wide ? .55 : 1)); g.fill(); g.fillStyle = '#FFFFFF'; ell(e[0] + d * z * .12 + z * .35, e[1] - z * .4, z * .28, z * .28); g.fill(); g.fillStyle = ink; }
+    if (mad) { g.beginPath(); g.moveTo(e[0] - d * z * 1.9, e[1] - z * 2.6); g.lineTo(e[0] + d * z * 1.3, e[1] - z * 1.5); g.stroke(); } }
+  if (shades) { g.fillStyle = shades.col; g.strokeStyle = shades.col; g.lineWidth = S * .025; const a = M(-.36, hy - .22), c2 = M(.36, hy - .22);
+    g.save(); g.translate((a[0] + c2[0]) / 2, (a[1] + c2[1]) / 2); g.rotate(shades.st ? -.16 : 0); const hw = (c2[0] - a[0]) / 2;
+    rrect(-hw - S * .13, -S * .08, S * .26, S * .16, S * .05); g.fill(); if (!shades.st) { rrect(hw - S * .13, -S * .08, S * .26, S * .16, S * .05); g.fill(); } else { rrect(hw - S * .13, -S * .08, S * .26, S * .16, S * .05); g.stroke(); }
+    g.beginPath(); g.moveTo(-hw + S * .13, -S * .03); g.lineTo(hw - S * .13, -S * .03); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.35)'; rrect(-hw - S * .09, -S * .055, S * .08, S * .03, S * .015); g.fill(); g.restore(); }
+  // 手
+  for (const d of [-1, 1]) { const m = M(d * .6, bc - .04); g.save(); g.translate(m[0], m[1]); g.rotate(d * (-.22 - q0 * .9 - b.sp * .3)); g.fillStyle = rgba(T.body, 1); g.strokeStyle = rgba(T.edge, .85); g.lineWidth = 1.2; ell(d * S * .02, S * .1, S * .11, S * .26); g.fill(); g.stroke(); g.restore(); }
+  // 戴在外面的东西
+  c = it('bow'); if (c) { const m = M(0, b.oy + .03); g.save(); g.translate(m[0], m[1]); g.rotate(c.st ? .5 : 0); g.fillStyle = c.col; const w = S * .17, h = S * .1;
+    for (const d of c.st ? [-1] : [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(d * w, -h); g.quadraticCurveTo(d * w * 1.15, 0, d * w, h); g.closePath(); g.fill(); } ell(0, 0, S * .045, S * .045); g.fillStyle = shade(-.2, [232, 77, 106]); g.fill(); g.restore(); }
+  c = it('cape'); if (c) { const m = M(0, b.oy + .02); g.fillStyle = '#F5C542'; ell(m[0], m[1], S * .06, S * .06); g.fill(); }
+  c = it('bag'); if (c) { const m = c.st ? M(-.3, bc + .36) : M(-.5, bc + .22); g.save(); g.translate(m[0], m[1]); g.rotate(c.st ? -.8 : -.15 + b.sv * .03); const w = S * .2, h = S * .14;
+    g.fillStyle = '#7FA9DE'; g.beginPath(); g.moveTo(w * .8, 0); g.lineTo(w * 1.35, -h * .7); g.lineTo(w * 1.25, h * .6); g.closePath(); g.fill(); g.beginPath(); g.moveTo(-w * .1, -h * .8); g.lineTo(w * .2, -h * 1.5); g.lineTo(w * .4, -h * .7); g.closePath(); g.fill();
+    g.fillStyle = c.col; ell(0, 0, w, h); g.fill(); g.fillStyle = '#F4F7FC'; g.beginPath(); g.ellipse(-w * .1, h * .25, w * .8, h * .62, 0, 0, Math.PI); g.fill(); g.fillStyle = '#3B2A20'; ell(-w * .5, -h * .15, S * .018, S * .018); g.fill();
+    if (c.st) { g.strokeStyle = '#DDE28E'; g.lineWidth = S * .04; g.lineCap = 'round'; g.beginPath(); g.moveTo(w * .3, -h * .8); g.quadraticCurveTo(w * 1.2, -h * 2.4, w * 1.6, -h * .6); g.stroke(); } g.restore(); }
+  c = it('orange'); if (c) { const m = M(0, b.top + .03); g.save(); g.translate(m[0], m[1]); g.rotate((c.st ? .5 : 0) + b.sv * .025); if (c.st) g.translate(S * .16, S * .02);
+    const gd = g.createRadialGradient(-S * .06, -S * .16, S * .02, 0, -S * .1, S * .24); gd.addColorStop(0, '#FFB04A'); gd.addColorStop(1, c.col); g.fillStyle = gd; ell(0, -S * .1, S * .21, S * .15); g.fill();
+    g.strokeStyle = '#6E8B3A'; g.lineWidth = S * .03; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, -S * .24); g.lineTo(S * .01, -S * .3); g.stroke(); g.restore(); }
+  c = it('cap') || it('crown');
+  if (c) { const m = M(0, b.top + .1); g.save(); g.translate(m[0], m[1]); g.rotate((c.st ? .38 : 0) + b.sv * .02); if (c.st) g.translate(S * .12, -S * .02); g.fillStyle = c.col; g.strokeStyle = 'rgba(60,30,10,.4)'; g.lineWidth = 1.2;
+    if (c.type === 'cap') { g.beginPath(); g.ellipse(0, 0, S * .42, S * .3, 0, Math.PI, TAU); g.closePath(); g.fill(); g.stroke(); rrect(S * .05, -S * .05, S * .58, S * .09, S * .045); g.fill(); g.stroke(); g.fillStyle = '#FFFFFF'; ell(0, -S * .3, S * .05, S * .04); g.fill(); }
+    else { g.beginPath(); g.moveTo(-S * .32, 0); g.lineTo(-S * .36, -S * .3); g.lineTo(-S * .17, -S * .15); g.lineTo(0, -S * .36); g.lineTo(S * .17, -S * .15); g.lineTo(S * .36, -S * .3); g.lineTo(S * .32, 0); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#E84D6A'; ell(0, -S * .1, S * .045, S * .045); g.fill(); g.fillStyle = '#5B8DB8'; ell(-S * .19, -S * .07, S * .03, S * .03); g.fill(); ell(S * .19, -S * .07, S * .03, S * .03); g.fill(); }
+    if (c.st) { g.strokeStyle = 'rgba(40,20,10,.6)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-S * .08, -S * .28); g.lineTo(-S * .02, -S * .18); g.lineTo(-S * .1, -S * .1); g.lineTo(-S * .04, 0); g.stroke(); } g.restore(); }
+  for (const p of b.scraps) { g.save(); g.translate(X(p.x), Y(p.y)); g.rotate(p.rot); g.fillStyle = p.c; g.beginPath(); g.moveTo(-p.w * S, -p.h * S * .6); g.lineTo(p.w * S * .7, -p.h * S); g.lineTo(p.w * S, p.h * S * .5); g.lineTo(-p.w * S * .4, p.h * S); g.closePath(); g.fill(); g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = .8; g.stroke(); g.restore(); }
+}
 // ---------- 主循环 ----------
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2.5); W = window.innerWidth; H = window.innerHeight;
@@ -917,7 +1039,7 @@ buildChips(); newToy(true); pop = 1;
 let last = performance.now();
 function frame(t) {
   const dt = Math.min(.033, (t - last) / 1000); last = t;
-  if (form === 'soft') { softStep(dt); flush(); softDraw(); } else if (form === 'bun') { bunStep(dt); flush(); bunDraw(); } else { step(dt); flush(); draw(); }
+  if (form === 'soft') { softStep(dt); flush(); softDraw(); } else if (form === 'bun' || form === 'doll') { bunStep(dt); flush(); bunDraw(); } else { step(dt); flush(); draw(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
