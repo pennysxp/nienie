@@ -15,28 +15,33 @@
     display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
   h1 { margin: 0; font-size: 20px; letter-spacing: .04em; }
   .sub { font-size: 12px; color: var(--mute); margin-top: 4px; max-width: 22em; line-height: 1.5; }
-  .stat { text-align: right; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; line-height: 1.6; }
+  .stat { text-align: right; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; line-height: 1.6; white-space: nowrap; }
   .stat b { font-size: 20px; color: var(--ink); font-weight: 600; }
-  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 12px calc(18px + env(safe-area-inset-bottom));
-    display: flex; gap: 8px; justify-content: center; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 10px calc(16px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
   button { font: inherit; font-size: 14px; border: 1px solid rgba(59,42,32,.14); background: rgba(255,255,255,.78);
     color: var(--ink); padding: 10px 20px; border-radius: 999px; cursor: pointer; }
+  .chips button { font-size: 13px; padding: 7px 13px; }
   button.primary, button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 </style>
 </head>
 <body>
-<canvas id="stage" aria-label="一颗可以捏碎的马卡龙薄脆"></canvas>
+<canvas id="stage" aria-label="一颗可以捏碎的脆皮捏捏"></canvas>
 <header>
   <div>
     <h1>捏捏小铺</h1>
-    <div class="sub">按住不放，先裂后碎。捏烂了就换一颗。</div>
+    <div class="sub">按住不放，先裂后碎再压扁。捏烂了就换一颗。</div>
   </div>
-  <div class="stat"><span id="flavor">草莓</span>薄脆 · 第 <b id="count">1</b> 颗<br><span id="shellStat">脆皮完好</span></div>
+  <div class="stat"><span id="name">草莓薄脆</span> · 第 <b id="count">1</b> 颗<br><span id="shellStat">脆皮完好</span></div>
 </header>
 <footer>
-  <button id="btn-new" class="primary" type="button">换一颗</button>
-  <button id="btn-sound" class="on" type="button" aria-pressed="true">声音</button>
+  <div class="row chips" id="chips" role="group" aria-label="款式"></div>
+  <div class="row">
+    <button id="btn-new" class="primary" type="button">换一颗</button>
+    <button id="btn-sound" class="on" type="button" aria-pressed="true">声音</button>
+  </div>
 </footer>
 <script>
 (() => {
@@ -44,26 +49,46 @@
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
 const cv = document.getElementById('stage'), g = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, R = 100;
 
-// 款式参考的是淘宝上销量靠前的真实款"马卡龙薄脆"：一片扁圆的软泥，外面裹一层很薄的蜡壳，装在小袋子里
-const FLAVORS = [
-  { name: '草莓', bg: '#F6E4E1', shell: [243, 158, 170], core: '#FFF4E6', core2: '#F1D6B4', speck: ['#E8607A', '#F7C948', '#FFFFFF'] },
-  { name: '抹茶', bg: '#E6EEDD', shell: [166, 199, 138], core: '#FFF7E2', core2: '#E8D7A6', speck: ['#7A9A4A', '#C9824B', '#FFFFFF'] },
-  { name: '香芋', bg: '#EAE3F2', shell: [186, 160, 221], core: '#FFF2F5', core2: '#E9CDDF', speck: ['#8B6BC7', '#F2A0B8', '#FFFFFF'] },
-  { name: '海盐', bg: '#DFECF2', shell: [148, 195, 224], core: '#FFFBEF', core2: '#E4DBBC', speck: ['#5A9CC4', '#F3D27A', '#FFFFFF'] },
-  { name: '柠檬', bg: '#F5EFD2', shell: [245, 212, 108], core: '#FFFDF5', core2: '#EEE0B2', speck: ['#E0A92E', '#9CC76A', '#FFFFFF'] },
-];
+// 款式都取自淘宝"脆皮捏捏"销量靠前的真实款。shape(a) 给出每个方向上的半径，决定外形
+const ell = (rx, ry) => a => 1 / Math.hypot(Math.cos(a) / rx, Math.sin(a) / ry);
+const STYLES = {
+  macaron: { chip: '薄脆', shape: () => 1, speckKind: 'sprinkle', variants: [
+    { name: '草莓薄脆', bg: '#F6E4E1', shell: [243, 158, 170], core: '#FFF4E6', core2: '#F1D6B4', speck: ['#E8607A', '#F7C948', '#FFFFFF'] },
+    { name: '抹茶薄脆', bg: '#E6EEDD', shell: [166, 199, 138], core: '#FFF7E2', core2: '#E8D7A6', speck: ['#7A9A4A', '#C9824B', '#FFFFFF'] },
+    { name: '香芋薄脆', bg: '#EAE3F2', shell: [186, 160, 221], core: '#FFF2F5', core2: '#E9CDDF', speck: ['#8B6BC7', '#F2A0B8', '#FFFFFF'] },
+    { name: '海盐薄脆', bg: '#DFECF2', shell: [148, 195, 224], core: '#FFFBEF', core2: '#E4DBBC', speck: ['#5A9CC4', '#F3D27A', '#FFFFFF'] },
+    { name: '柠檬薄脆', bg: '#F5EFD2', shell: [245, 212, 108], core: '#FFFDF5', core2: '#EEE0B2', speck: ['#E0A92E', '#9CC76A', '#FFFFFF'] } ] },
+  mochi: { chip: '年糕', name: '红豆年糕', bg: '#EFE4DA', speckKind: 'bean',
+    shape: a => .95 / Math.pow(Math.pow(Math.abs(Math.cos(a)), 4) + Math.pow(Math.abs(Math.sin(a)), 4), .25),
+    shell: [250, 245, 235], shell2: [236, 224, 204], core: '#9A4244', core2: '#6C282E', speck: ['#521B22', '#B25A58', '#7A2F34'] },
+  egg: { chip: '鸭蛋', name: '流心咸鸭蛋', bg: '#E1ECE8', speckKind: 'none',
+    shape: a => ell(.8 + .09 * Math.sin(a), 1.06)(a),
+    shell: [188, 219, 211], shell2: [206, 230, 222], core: '#FDFAF0', core2: '#E7DEC6',
+    ooze: { color: '#F0861A', hi: '#FFC766', zone: .46 } },
+  peach: { chip: '蜜桃', name: '桂花蜜桃', bg: '#F8E8DA', speckKind: 'dot', leaf: true,
+    shape: a => 1 + .075 * Math.pow(Math.max(0, Math.sin(a)), 8),
+    shell: [247, 150, 150], shell2: [253, 214, 160], core: '#F8CE78', core2: '#EBA640', speck: ['#FFF0B8', '#F2A23A', '#FFFFFF'],
+    ooze: { color: '#EFA233', hi: '#FFE09A', zone: .55 } },
+};
+const ORDER = ['macaron', 'mochi', 'egg', 'peach'];
+let mode = 'macaron', lastKey = '', lastVar = -1;
+let F = null;
+
 const NO = 96;                                   // 轮廓点数
+const base = new Float32Array(NO);               // 这一款原本的外形
 const perm = new Float32Array(NO);               // 被压出去、不会弹回来的变形
+const lump = new Float32Array(NO);               // 每个方向挤出去的难易不一样，边缘才会坑坑洼洼
 const wob = new Float32Array(NO), wv = new Float32Array(NO);   // 一点点会消失的晃动
-let cells = [], crumbs = [], specks = [];
-let F = FLAVORS[0], fi = -1, spread = 0, pop = 1, made = 0;
+let cells = [], crumbs = [], specks = [], blobs = [];
+let spread = 0, pressT = 0, pop = 1, made = 0;
 const pointers = new Map();
 const dentCv = document.createElement('canvas'); dentCv.width = dentCv.height = 384;
 const dg = dentCv.getContext('2d');
-const DENT_SPAN = 1.5;                           // 捏痕图层覆盖的范围（以半径为单位）
+const DENT_SPAN = 1.7;                           // 捏痕图层覆盖的范围（以半径为单位）
 
 // ---------- 声音 ----------
 // 声音配方参考了开源项目 AhoStudio/cuipi-nienie（MIT 许可）的 app/src/feedback.js：
@@ -124,10 +149,15 @@ const sfx = {
   },
   land(k) { if (!okA()) return; const t = ac.currentTime + .002; hit(t, .012, 'bandpass', rnd(2600, 4200) * PITCH, 0, 1.3, .22 * k); hit(t, .03, 'lowpass', 900, 0, .8, .12 * k); },
   squish(k) { if (!okA()) return; const t = ac.currentTime + .002; hit(t, rnd(.1, .16), 'lowpass', rnd(450, 620), 190, .8, .32 * k, .008); tone(t, .09, rnd(120, 145), 75, .12 * k, .006); },
+  splash(k) {
+    if (!okA()) return; const t = ac.currentTime + .002;
+    hit(t, .11, 'lowpass', 1600, 260, 1.1, .42 * k, .003); hit(t + .005, .05, 'bandpass', rnd(600, 900), 0, 2.2, .25 * k);
+    const n = 2 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) tone(t + rnd(.01, .12), rnd(.02, .045), rnd(260, 480), rnd(700, 1400), .05 * k, .003);
+  },
   fresh() { if (!okA()) return; const t = ac.currentTime + .002; hit(t, .16, 'bandpass', 1800, 4200, .7, .1, .05); tone(t, .09, 520, 820, .05, .006); },
 };
-const ev = { cracks: 0, crush: 0, ticks: 0, squish: 0, land: 0 };
-let crackAcc = 0, crushAcc = 0, lastCr = 0, lastCu = 0, lastTk = 0, lastSq = 0, buzzFree = 0;
+const ev = { cracks: 0, crush: 0, ticks: 0, squish: 0, land: 0, splash: 0 };
+let crackAcc = 0, crushAcc = 0, lastCr = 0, lastCu = 0, lastTk = 0, lastSq = 0, lastSp = 0, buzzFree = 0;
 function buzz(pat) {
   const n = performance.now(); if (n < buzzFree || !pointers.size) return;
   if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
@@ -143,7 +173,8 @@ function flush() {
   if (ev.land > .05) sfx.land(ev.land);
   if (ev.ticks && t - lastTk > 30) { sfx.tick(); lastTk = t; }
   if (ev.squish > 0 && t - lastSq > 110) { sfx.squish(Math.min(1, ev.squish)); lastSq = t; }
-  ev.cracks = ev.crush = ev.ticks = ev.squish = ev.land = 0;
+  if (ev.splash && t - lastSp > 120) { sfx.splash(Math.min(1.2, .7 + ev.splash * .2)); lastSp = t; buzz([18, 24, 34]); }
+  ev.cracks = ev.crush = ev.ticks = ev.squish = ev.land = ev.splash = 0;
 }
 function unlock() {
   if (!soundOn) return;
@@ -154,7 +185,7 @@ function unlock() {
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(type, unlock, { capture: true, passive: true });
 
 // ---------- 造一颗新的 ----------
-// 把圆面切成几十块不规则的小片（每块是离某个随机点最近的区域），壳就沿着这些边裂开
+// 把表面切成几十块不规则的小片（每块是离某个随机点最近的区域），壳就沿着这些边裂开
 function clipHalf(poly, mx, my, nx, ny) {
   const out = [];
   for (let i = 0; i < poly.length; i++) {
@@ -165,23 +196,34 @@ function clipHalf(poly, mx, my, nx, ny) {
   }
   return out;
 }
+const baseAt = a => { let u = a / TAU * NO; u = ((u % NO) + NO) % NO; const i = Math.floor(u) % NO, f = u - Math.floor(u); return base[i] * (1 - f) + base[(i + 1) % NO] * f; };
 function newToy(first) {
-  let n; do { n = Math.floor(Math.random() * FLAVORS.length); } while (n === fi && FLAVORS.length > 1);
-  if (first) n = 0;
-  fi = n; F = FLAVORS[fi];
+  let key = mode;
+  if (mode === 'blind') { do { key = ORDER[Math.floor(Math.random() * ORDER.length)]; } while (key === lastKey); }
+  const st = STYLES[key];
+  if (st.variants) {
+    let n; do { n = Math.floor(Math.random() * st.variants.length); } while (n === lastVar && key === lastKey);
+    if (first) n = 0;
+    lastVar = n; F = Object.assign({}, st, st.variants[n]);
+  } else F = st;
+  lastKey = key;
   document.body.style.background = F.bg;
-  document.getElementById('flavor').textContent = F.name;
-  perm.fill(0); wob.fill(0); wv.fill(0); spread = 0; pop = 0; crumbs = [];
+  document.getElementById('name').textContent = F.name;
+  for (let i = 0; i < NO; i++) base[i] = F.shape(i / NO * TAU);
+  let ph = rnd(0, TAU), ph2 = rnd(0, TAU);
+  for (let i = 0; i < NO; i++) { const a = i / NO * TAU; lump[i] = .75 + .3 * Math.sin(a * 3 + ph) + .25 * Math.sin(a * 7 + ph2); }
+  perm.fill(0); wob.fill(0); wv.fill(0); spread = 0; pressT = 0; pop = 0; crumbs = []; blobs = [];
   dg.clearRect(0, 0, 384, 384); pointers.clear();
   const seeds = [];
-  for (let tries = 0; tries < 4000 && seeds.length < 92; tries++) {
-    const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * .96, x = Math.cos(a) * r, y = Math.sin(a) * r;
+  for (let tries = 0; tries < 6000 && seeds.length < 96; tries++) {
+    const x = rnd(-1.15, 1.15), y = rnd(-1.15, 1.15);
+    if (Math.hypot(x, y) > baseAt(Math.atan2(y, x)) * .96) continue;
     if (seeds.every(s => Math.hypot(s[0] - x, s[1] - y) > .165)) seeds.push([x, y]);
   }
-  const disc = []; for (let i = 0; i < 48; i++) disc.push([Math.cos(i / 48 * TAU), Math.sin(i / 48 * TAU)]);
+  const outline = []; for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, r = baseAt(a); outline.push([Math.cos(a) * r, Math.sin(a) * r]); }
   cells = [];
   for (const s of seeds) {
-    let poly = disc;
+    let poly = outline;
     for (const t of seeds) {
       if (t === s) continue;
       const dx = t[0] - s[0], dy = t[1] - s[1]; if (dx * dx + dy * dy > 1.2) continue;
@@ -190,13 +232,15 @@ function newToy(first) {
     }
     if (poly.length < 3) continue;
     let mx = 0, my = 0; for (const p of poly) { mx += p[0]; my += p[1]; } mx /= poly.length; my /= poly.length;
-    const t1 = rnd(.04, .17), t2 = t1 + rnd(.35, .8);
-    cells.push({ x: mx, y: my, poly: poly.map(p => [p[0] - mx, p[1] - my]), ox: 0, oy: 0, rot: 0, tilt: 0, st: 0, stress: 0,
-      t1, t2, t3: t2 + rnd(.6, 1.2), nb: [], frags: null, tone: rnd(-.03, .03) });
+    const t1 = rnd(.04, .17), t2 = t1 + rnd(.35, .8), ang = Math.atan2(my, mx), rr = Math.hypot(mx, my) / baseAt(ang);
+    const rgb = F.shell2 ? mix(F.shell2, F.shell, clamp((my + 1) / 2 + rnd(-.06, .06), 0, 1)) : F.shell;
+    cells.push({ x: mx, y: my, wx: mx, wy: my, ang, rr2: Math.min(1, rr * rr), poly: poly.map(p => [p[0] - mx, p[1] - my]), ox: 0, oy: 0, rot: 0, tilt: 0,
+      st: 0, stress: 0, t1, t2, t3: t2 + rnd(.6, 1.2), nb: [], frags: null, tone: rnd(-.03, .03), rgb });
   }
   for (const c of cells) c.nb = cells.filter(o => o !== c).sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y)).slice(0, 5);
   specks = [];
-  for (let i = 0; i < 70; i++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * .9;
+  const cnt = F.speckKind === 'bean' ? 26 : F.speckKind === 'dot' ? 110 : F.speckKind === 'none' ? 0 : 70;
+  for (let i = 0; i < cnt; i++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * .88 * baseAt(a);
     specks.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, s: rnd(.012, .028), r: Math.random() * TAU, c: F.speck[i % F.speck.length], l: rnd(1.4, 3) }); }
   made++; document.getElementById('count').textContent = made;
   updateStat();
@@ -210,15 +254,23 @@ function updateStat() {
 }
 
 // ---------- 捏 ----------
-function radAt(a) {
+const grow = () => 1 + spread + pressT * .03;
+function edgeAt(a) {                              // 这个方向上现在的边缘有多远
   let u = a / TAU * NO; u = ((u % NO) + NO) % NO;
   const i = Math.floor(u) % NO, f = u - Math.floor(u), j = (i + 1) % NO;
-  return 1 + spread + (perm[i] + wob[i]) * (1 - f) + (perm[j] + wob[j]) * f;
+  return (base[i] * (1 - f) + base[j] * f) * grow() + (perm[i] + wob[i]) * (1 - f) + (perm[j] + wob[j]) * f;
 }
-const inside = (x, y) => Math.hypot(x, y) < radAt(Math.atan2(y, x)) + .06;
+const permAt = a => { let u = a / TAU * NO; u = ((u % NO) + NO) % NO; const i = Math.floor(u) % NO, f = u - Math.floor(u); return perm[i] * (1 - f) + perm[(i + 1) % NO] * f; };
+const inside = (x, y) => Math.hypot(x, y) < edgeAt(Math.atan2(y, x)) + .06;
 function chip(c, n, fast) {
-  for (let i = 0; i < n; i++) crumbs.push({ x: c.x + c.ox + rnd(-.05, .05), y: c.y + c.oy + rnd(-.05, .05), vx: rnd(-1, 1) * fast, vy: rnd(-1.2, .4) * fast,
-    r: Math.random() * TAU, vr: rnd(-10, 10), s: rnd(.012, .03), life: 1, l: c.tone + rnd(-.08, .08) });
+  for (let i = 0; i < n; i++) crumbs.push({ x: c.wx + rnd(-.05, .05), y: c.wy + rnd(-.05, .05), vx: rnd(-1, 1) * fast, vy: rnd(-1.2, .4) * fast,
+    r: Math.random() * TAU, vr: rnd(-10, 10), s: rnd(.012, .03), life: 1, l: c.tone + rnd(-.08, .08), rgb: c.rgb });
+}
+function ooze(c) {                                // 中间的壳压碎了，馅从这里冒出来
+  if (!F.ooze || Math.hypot(c.x, c.y) > F.ooze.zone) return;
+  let b = blobs.find(o => Math.hypot(o.x - c.wx, o.y - c.wy) < .16);
+  if (b) b.t = Math.min(.3, b.t + .05); else blobs.push({ x: c.wx, y: c.wy, r: 0, t: rnd(.09, .13), k: rnd(.8, 1.2) });
+  ev.splash++;
 }
 function bump(c) {
   if (c.st === 0 && c.stress > c.t1) {
@@ -233,12 +285,12 @@ function bump(c) {
       c.frags.push({ pts: [[-mx * k, -my * k], [(a[0] - mx) * k, (a[1] - my) * k], [(b[0] - mx) * k, (b[1] - my) * k]],
         x: mx + rnd(-.012, .012), y: my + rnd(-.012, .012), r: rnd(-.25, .25), l: rnd(-.12, .1) });
     }
-    chip(c, 2, .9); updateStat();
+    chip(c, 2, .9); ooze(c); updateStat();
   } else if (c.st === 2 && c.stress > c.t3) {
     c.st = 3; ev.crush++;
     c.frags = c.frags.filter(() => Math.random() < .4);
     for (const f of c.frags) { f.x += rnd(-.03, .03); f.y += rnd(-.03, .03); f.r += rnd(-.8, .8); for (const p of f.pts) { p[0] *= .7; p[1] *= .7; } }
-    chip(c, 3, 1.2);
+    chip(c, 3, 1.2); ooze(c);
   }
 }
 function stamp(x, y, r, a) {
@@ -249,33 +301,49 @@ function stamp(x, y, r, a) {
 }
 function step(dt) {
   if (pop < 1) pop = Math.min(1, pop + dt * 3.2);
+  pressT += ((pointers.size ? 1 : 0) - pressT) * Math.min(1, dt * 12);
+  const gk = grow();
+  for (const c of cells) {                                               // 壳跟着底下的软泥一起往外走；被撑开的地方，没裂的壳也会跟着裂
+    const k = gk + permAt(c.ang) * c.rr2; c.wx = c.x * k + c.ox; c.wy = c.y * k + c.oy;
+    if (c.st === 0 && k - 1 > .045 + c.t1 * .45) { c.stress = Math.max(c.stress, c.t1 + .001); bump(c); }
+  }
   for (const q of pointers.values()) {
     q.s = Math.min(1, q.s + dt * 6); q.h += dt;
     const pr = .27, reach = pr * (1.7 + Math.min(.6, q.h * .3));
+    let broken = 0, near = 0;
     for (const c of cells) {
-      const dx = c.x + c.ox - q.x, dy = c.y + c.oy - q.y, dist = Math.hypot(dx, dy);
+      const dx = c.wx - q.x, dy = c.wy - q.y, dist = Math.hypot(dx, dy);
       if (dist < reach) {
         const w = 1 - dist / reach;
         c.stress += (dt * 2.8 * q.s + q.rub * .6) * w * w;
-        bump(c);
+        bump(c); near++; if (c.st >= 1) broken++;
       }
-      if (c.st >= 1 && dist < pr) {                                      // 碎壳被手指往外挤开
-        const k = dt * .22 * (1 - dist / pr), d = dist || 1;
-        c.ox = clamp(c.ox + dx / d * k, -.11, .11); c.oy = clamp(c.oy + dy / d * k, -.11, .11);
+      if (c.st >= 1 && dist < pr * 1.2) {                                // 碎壳被手指往外挤开
+        const k = dt * .5 * (1 - dist / (pr * 1.2)), d = dist || 1;
+        c.ox = clamp(c.ox + dx / d * k, -.2, .2); c.oy = clamp(c.oy + dy / d * k, -.2, .2);
       }
     }
-    for (let i = 0; i < NO; i++) {                                       // 软泥被压扁、往外摊开，不会弹回来
-      const a = i / NO * TAU, r = 1 + spread + perm[i], de = Math.hypot(Math.cos(a) * r - q.x, Math.sin(a) * r - q.y);
-      if (de < .62) perm[i] = Math.min(.2, perm[i] + dt * .085 * (1 - de / .62) * q.s);
+    // 壳一裂，底下的软泥就被压扁、往外摊开，不会弹回来。离手指近的边缘摊得最多
+    const soft = near ? broken / near : 1;
+    if (soft > .3) {
+      for (let i = 0; i < NO; i++) {
+        const a = i / NO * TAU, r = base[i] * gk + perm[i], de = Math.hypot(Math.cos(a) * r - q.x, Math.sin(a) * r - q.y);
+        if (de < .85) perm[i] = Math.min(.27, perm[i] + dt * .34 * (1 - de / .85) * q.s * soft * lump[i]);
+      }
+      spread = Math.min(.13, spread + dt * .05 * soft);
     }
-    spread = Math.min(.07, spread + dt * .012);
+    for (const b of blobs) if (Math.hypot(b.x - q.x, b.y - q.y) < .3) b.t = Math.min(.34, b.t + dt * .05);
     q.dt += dt; if (q.dt > .05) { q.dt = 0; if (q.ink > .004) { const a = Math.min(.03, q.ink); q.ink -= a; stamp(q.x, q.y, .24, a); } }
     q.rub = 0;
+  }
+  for (let i = 0; i < NO; i++) {                                         // 让挤出来的边缘保持圆润
+    const l = perm[(i + NO - 1) % NO], r = perm[(i + 1) % NO]; perm[i] += (l + r - 2 * perm[i]) * Math.min(.2, dt * 2);
   }
   for (let i = 0; i < NO; i++) {
     const l = wob[(i + NO - 1) % NO], r = wob[(i + 1) % NO];
     wv[i] += (-160 * wob[i] - 13 * wv[i] + 40 * (l + r - 2 * wob[i])) * dt; wob[i] += wv[i] * dt;
   }
+  for (const b of blobs) b.r += (b.t - b.r) * Math.min(1, dt * 5);
   for (let i = crumbs.length - 1; i >= 0; i--) {
     const p = crumbs[i]; p.vy += 3.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life -= dt * .9;
     if (p.life <= 0) crumbs.splice(i, 1);
@@ -301,7 +369,7 @@ cv.addEventListener('pointermove', e => {
   q.x = p.x; q.y = p.y; q.rub = Math.min(.5, q.rub + d * 1.6); q.travel += d; q.ink = Math.min(.12, q.ink + d * .12);
   if (q.travel > .07) {
     q.travel = 0; ev.squish = Math.max(ev.squish, .5);
-    for (const c of cells) if (c.st >= 2 && Math.hypot(c.x + c.ox - q.x, c.y + c.oy - q.y) < .3) { ev.ticks++; break; }
+    for (const c of cells) if (c.st >= 2 && Math.hypot(c.wx - q.x, c.wy - q.y) < .3) { ev.ticks++; break; }
   }
 });
 function lift(e) { const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7; poke(q, .22); }
@@ -314,50 +382,72 @@ bs.addEventListener('click', () => {
   if (master) master.gain.value = soundOn ? .9 : 0;
   if (soundOn) { unlock(); sfx.crack(1); }
 });
+const chips = document.getElementById('chips');
+for (const k of [...ORDER, 'blind']) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = k === 'blind' ? '盲盒' : STYLES[k].chip;
+  b.addEventListener('click', () => { mode = k; for (const o of chips.children) { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); } unlock(); newToy(); sfx.fresh(); });
+  chips.appendChild(b);
+}
+chips.firstChild.classList.add('on');
 
 // ---------- 画 ----------
-const shade = l => { const s = F.shell, k = l >= 0 ? 255 : 0, a = Math.min(1, Math.abs(l));
+const shade = (l, s) => { const k = l >= 0 ? 255 : 0, a = Math.min(1, Math.abs(l));
   return `rgb(${Math.round(s[0] + (k - s[0]) * a)},${Math.round(s[1] + (k - s[1]) * a)},${Math.round(s[2] + (k - s[2]) * a)})`; };
-function bodyPath(S, grow) {
+function bodyPath(S, extra) {
+  const gk = grow() + (extra || 0);
   g.beginPath();
-  for (let i = 0; i <= NO; i++) { const j = i % NO, a = j / NO * TAU, r = S * (1 + spread + perm[j] + wob[j] + (grow || 0));
+  for (let i = 0; i <= NO; i++) { const j = i % NO, a = j / NO * TAU, r = S * (base[j] * gk + perm[j] + wob[j]);
     const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; i ? g.lineTo(x, y) : g.moveTo(x, y); }
   g.closePath();
 }
 function rrect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function draw() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
-  const S = R * (pop < 1 ? 1 - Math.pow(1 - pop, 3) * .35 : 1), B = R * 1.5;
+  const S = R * (pop < 1 ? 1 - Math.pow(1 - pop, 3) * .35 : 1), B = R * 1.56, gk = grow();
   // 袋子的底
   g.fillStyle = 'rgba(255,255,255,.2)'; rrect(cx - B, cy - B * 1.02, B * 2, B * 2.04, R * .07); g.fill();
-  // 影子
-  let gr = g.createRadialGradient(cx + S * .05, cy + S * .1, S * .5, cx + S * .05, cy + S * .1, S * 1.32);
+  // 影子：压得越扁，影子越贴近、越大
+  let gr = g.createRadialGradient(cx + S * .05, cy + S * .1, S * .5, cx + S * .05, cy + S * .1, S * 1.32 * gk);
   gr.addColorStop(0, 'rgba(70,40,30,.26)'); gr.addColorStop(1, 'rgba(70,40,30,0)');
-  g.fillStyle = gr; g.beginPath(); g.arc(cx + S * .05, cy + S * .1, S * 1.32, 0, TAU); g.fill();
+  g.fillStyle = gr; g.beginPath(); g.arc(cx + S * .05, cy + S * .1, S * 1.5 * gk, 0, TAU); g.fill();
   // 里面的软泥
-  bodyPath(S); gr = g.createRadialGradient(cx - S * .25, cy - S * .3, S * .1, cx, cy, S * 1.25);
+  bodyPath(S); gr = g.createRadialGradient(cx - S * .25, cy - S * .3, S * .1, cx, cy, S * 1.3);
   gr.addColorStop(0, F.core); gr.addColorStop(1, F.core2); g.fillStyle = gr; g.fill();
   g.save(); g.clip();
-  for (const p of specks) { g.save(); g.translate(cx + p.x * S * (1 + spread), cy + p.y * S * (1 + spread)); g.rotate(p.r); g.fillStyle = p.c;
-    rrect(-p.s * S * p.l / 2, -p.s * S / 2, p.s * S * p.l, p.s * S, p.s * S / 2); g.fill(); g.restore(); }
+  for (const p of specks) {
+    g.save(); g.translate(cx + p.x * S * gk, cy + p.y * S * gk); g.rotate(p.r); g.fillStyle = p.c;
+    if (F.speckKind === 'bean') { g.beginPath(); g.ellipse(0, 0, p.s * S * 2.6, p.s * S * 1.8, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.ellipse(-p.s * S * .7, -p.s * S * .6, p.s * S * .9, p.s * S * .45, 0, 0, TAU); g.fill(); }
+    else if (F.speckKind === 'dot') { g.beginPath(); g.arc(0, 0, p.s * S * .55, 0, TAU); g.fill(); }
+    else { rrect(-p.s * S * p.l / 2, -p.s * S / 2, p.s * S * p.l, p.s * S, p.s * S / 2); g.fill(); }
+    g.restore();
+  }
   g.globalCompositeOperation = 'multiply';
   g.drawImage(dentCv, cx - DENT_SPAN * S, cy - DENT_SPAN * S, DENT_SPAN * 2 * S, DENT_SPAN * 2 * S);
   g.globalCompositeOperation = 'source-over';
+  // 冒出来的馅
+  for (const b of blobs) {
+    const bx = cx + b.x * S, by = cy + b.y * S, br = b.r * S;
+    if (br < 1) continue;
+    gr = g.createRadialGradient(bx - br * .3, by - br * .35, br * .1, bx, by, br);
+    gr.addColorStop(0, F.ooze.hi); gr.addColorStop(.55, F.ooze.color); gr.addColorStop(1, F.ooze.color);
+    g.fillStyle = gr; g.beginPath(); g.ellipse(bx, by, br * b.k, br / b.k, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(bx - br * .32, by - br * .38, br * .2, br * .11, -.6, 0, TAU); g.fill();
+  }
   g.lineWidth = S * .05; g.strokeStyle = 'rgba(120,78,52,.16)'; bodyPath(S); g.stroke();
   g.restore();
   // 脆壳：没裂的连成一片，裂了的各自歪一点、亮度不一样，碎了的变成小渣
-  const sp = 1 + spread * .7;
   g.lineJoin = 'round';
   for (const c of cells) {
-    const px = cx + (c.x * sp + c.ox) * S, py = cy + (c.y * sp + c.oy) * S;
+    const px = cx + c.wx * S, py = cy + c.wy * S;
     const lit = (-c.x * .45 - c.y * .62) * .16 + c.tone;
     if (c.st <= 1) {
       g.save(); g.translate(px, py); if (c.rot) g.rotate(c.rot);
       g.beginPath(); for (let i = 0; i < c.poly.length; i++) { const p = c.poly[i]; i ? g.lineTo(p[0] * S, p[1] * S) : g.moveTo(p[0] * S, p[1] * S); } g.closePath();
-      if (c.st === 0) { g.fillStyle = g.strokeStyle = shade(lit - c.tone * .7); g.lineWidth = 1.4; g.fill(); g.stroke(); }
+      if (c.st === 0) { g.fillStyle = g.strokeStyle = shade(lit - c.tone * .7, c.rgb); g.lineWidth = 1.4; g.fill(); g.stroke(); }
       else {
         g.fillStyle = 'rgba(70,40,30,.22)'; g.save(); g.translate(S * .012, S * .018); g.fill(); g.restore();
-        g.fillStyle = shade(lit + c.tilt * .13); g.fill();
+        g.fillStyle = shade(lit + c.tilt * .13, c.rgb); g.fill();
         g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.5)'; g.stroke();
       }
       g.restore();
@@ -366,19 +456,32 @@ function draw() {
         g.save(); g.translate(px + f.x * S, py + f.y * S); g.rotate(f.r);
         g.beginPath(); g.moveTo(f.pts[0][0] * S, f.pts[0][1] * S); g.lineTo(f.pts[1][0] * S, f.pts[1][1] * S); g.lineTo(f.pts[2][0] * S, f.pts[2][1] * S); g.closePath();
         g.fillStyle = 'rgba(70,40,30,.2)'; g.save(); g.translate(S * .01, S * .014); g.fill(); g.restore();
-        g.fillStyle = shade(lit + f.l); g.fill(); g.restore();
+        g.fillStyle = shade(lit + f.l, c.rgb); g.fill(); g.restore();
       }
     }
+  }
+  // 蜜桃的叶子
+  if (F.leaf) {
+    const ly = cy - S * (base[Math.round(NO * .75)] * gk + perm[Math.round(NO * .75)]) + S * .05;
+    for (const d of [-1, 1]) { g.save(); g.translate(cx, ly); g.rotate(d * .75); g.fillStyle = d < 0 ? '#7FB069' : '#96C27C';
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(S * .13, -S * .16, 0, -S * .3); g.quadraticCurveTo(-S * .13, -S * .16, 0, 0); g.fill(); g.restore(); }
+  }
+  // 手指按着的地方凹下去
+  for (const q of pointers.values()) {
+    const fx = cx + q.x * S, fy = cy + q.y * S, fr = S * .34;
+    gr = g.createRadialGradient(fx, fy, 0, fx, fy, fr);
+    gr.addColorStop(0, `rgba(70,40,30,${.2 * q.s})`); gr.addColorStop(.7, `rgba(70,40,30,${.07 * q.s})`); gr.addColorStop(1, 'rgba(70,40,30,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(fx, fy, fr, 0, TAU); g.fill();
   }
   // 表面的反光
   g.save(); bodyPath(S, .01); g.clip();
   gr = g.createRadialGradient(cx - S * .42, cy - S * .5, 0, cx - S * .42, cy - S * .5, S * .75);
   gr.addColorStop(0, 'rgba(255,255,255,.42)'); gr.addColorStop(.5, 'rgba(255,255,255,.1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(cx - S * 1.4, cy - S * 1.4, S * 2.8, S * 2.8);
+  g.fillStyle = gr; g.fillRect(cx - S * 1.6, cy - S * 1.6, S * 3.2, S * 3.2);
   g.restore();
   // 飞出去的碎渣
   for (const p of crumbs) { g.save(); g.globalAlpha = clamp(p.life * 2, 0, 1); g.translate(cx + p.x * S, cy + p.y * S); g.rotate(p.r);
-    g.fillStyle = shade(p.l); g.beginPath(); g.moveTo(-p.s * S, -p.s * S * .5); g.lineTo(p.s * S * .8, -p.s * S * .7); g.lineTo(p.s * S, p.s * S * .5); g.lineTo(-p.s * S * .6, p.s * S * .7); g.closePath(); g.fill(); g.restore(); }
+    g.fillStyle = shade(p.l, p.rgb); g.beginPath(); g.moveTo(-p.s * S, -p.s * S * .5); g.lineTo(p.s * S * .8, -p.s * S * .7); g.lineTo(p.s * S, p.s * S * .5); g.lineTo(-p.s * S * .6, p.s * S * .7); g.closePath(); g.fill(); g.restore(); }
   // 袋子：一层透明膜、两道反光、封口条和标签
   rrect(cx - B, cy - B * 1.02, B * 2, B * 2.04, R * .07);
   g.fillStyle = 'rgba(255,255,255,.07)'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.75)'; g.stroke();
@@ -389,17 +492,17 @@ function draw() {
   g.fillStyle = 'rgba(255,255,255,.34)'; g.fillRect(cx - B, cy - B * .93, B * 2, R * .05);
   g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(cx - B, cy - B * .86, B * 2, R * .02);
   g.restore();
-  const lw = R * .78, lh = R * .25, lx = cx - lw / 2, ly = cy + B * .68;
+  g.font = `600 ${R * .12}px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lw = g.measureText(F.name).width + R * .22, lh = R * .23, lx = cx - lw / 2, ly = cy + B * .76;
   g.fillStyle = 'rgba(255,255,255,.94)'; rrect(lx, ly, lw, lh, R * .05); g.fill();
-  g.fillStyle = shade(-.28); g.font = `600 ${R * .125}px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(F.name + '薄脆', cx, ly + lh * .52);
+  g.fillStyle = 'rgba(59,42,32,.78)'; g.fillText(F.name, cx, ly + lh * .52);
 }
 
 // ---------- 主循环 ----------
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2.5); W = window.innerWidth; H = window.innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-  R = Math.min(W * .29, H * .25); cx = W / 2; cy = H * .5 + 4;
+  R = Math.min(W * .28, H * .215); cx = W / 2; cy = H * .46;
 }
 addEventListener('resize', resize); resize();
 newToy(true); pop = 1;
