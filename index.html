@@ -56,23 +56,27 @@ let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, R = 100;
 // 款式都取自淘宝"脆皮捏捏"销量靠前的真实款。shape(a) 给出每个方向上的半径，决定外形
 const ell = (rx, ry) => a => 1 / Math.hypot(Math.cos(a) / rx, Math.sin(a) / ry);
 const STYLES = {
-  macaron: { chip: '薄脆', shape: () => 1, speckKind: 'sprinkle', variants: [
+  // 薄脆：壳很薄，一按裂一大片，裂纹走得远
+  macaron: { chip: '薄脆', shape: () => 1, speckKind: 'sprinkle', cell: .165, t1: [.03, .12], t2: [.3, .7], t3: [.6, 1.2], prop: .22, keep: .4, pitch: 1.08, variants: [
     { name: '草莓薄脆', bg: '#F6E4E1', shell: [243, 158, 170], core: '#FFF4E6', core2: '#F1D6B4', speck: ['#E8607A', '#F7C948', '#FFFFFF'] },
     { name: '抹茶薄脆', bg: '#E6EEDD', shell: [166, 199, 138], core: '#FFF7E2', core2: '#E8D7A6', speck: ['#7A9A4A', '#C9824B', '#FFFFFF'] },
     { name: '香芋薄脆', bg: '#EAE3F2', shell: [186, 160, 221], core: '#FFF2F5', core2: '#E9CDDF', speck: ['#8B6BC7', '#F2A0B8', '#FFFFFF'] },
     { name: '海盐薄脆', bg: '#DFECF2', shell: [148, 195, 224], core: '#FFFBEF', core2: '#E4DBBC', speck: ['#5A9CC4', '#F3D27A', '#FFFFFF'] },
     { name: '柠檬薄脆', bg: '#F5EFD2', shell: [245, 212, 108], core: '#FFFDF5', core2: '#EEE0B2', speck: ['#E0A92E', '#9CC76A', '#FFFFFF'] } ] },
-  mochi: { chip: '年糕', name: '红豆年糕', bg: '#EFE4DA', speckKind: 'bean',
+  // 年糕：壳厚，要用力按才裂，裂成几大块厚片，一块块掰开，不会碎成渣；里面的豆沙软，挤出来得多
+  mochi: { chip: '年糕', name: '红豆年糕', bg: '#EFE4DA', speckKind: 'bean', cell: .27, t1: [.2, .42], t2: [.7, 1.3], t3: [1.2, 2], prop: .04, keep: 1, shrink: .86, split: 'half', pitch: .76, flow: 1.5, shadowA: .45,
     shape: a => .95 / Math.pow(Math.pow(Math.abs(Math.cos(a)), 4) + Math.pow(Math.abs(Math.sin(a)), 4), .25),
-    shell: [250, 245, 235], shell2: [236, 224, 204], core: '#9A4244', core2: '#6C282E', speck: ['#521B22', '#B25A58', '#7A2F34'] },
-  egg: { chip: '鸭蛋', name: '流心咸鸭蛋', bg: '#E1ECE8', speckKind: 'none',
+    shell: [250, 245, 235], shell2: [236, 224, 204], core: '#C0666A', core2: '#93424A', speck: ['#6A242C', '#D98A86', '#7E3038'] },
+  // 鸭蛋：蛋壳又脆又细，轻轻一碰就布满细裂纹，但不容易掉；中间压碎几块后蛋黄一下子爆出来
+  egg: { chip: '鸭蛋', name: '流心咸鸭蛋', bg: '#E1ECE8', speckKind: 'none', cell: .125, t1: [.02, .08], t2: [.6, 1.2], t3: [.8, 1.4], prop: .3, keep: .6, pitch: 1.26, flow: .7,
     shape: a => ell(.8 + .09 * Math.sin(a), 1.06)(a),
     shell: [188, 219, 211], shell2: [206, 230, 222], core: '#FDFAF0', core2: '#E7DEC6',
-    ooze: { color: '#F0861A', hi: '#FFC766', zone: .46 } },
-  peach: { chip: '蜜桃', name: '桂花蜜桃', bg: '#F8E8DA', speckKind: 'dot', leaf: true,
+    ooze: { color: [240, 134, 26], hi: [255, 205, 110], dark: [205, 100, 12], zone: .46, burst: 3 } },
+  // 蜜桃：皮软，一捏就成片脱落，露出干净的果肉，蜂蜜慢慢渗出来
+  peach: { chip: '蜜桃', name: '桂花蜜桃', bg: '#F8E8DA', speckKind: 'dot', leaf: true, cell: .19, t1: [.06, .18], t2: [.2, .45], t3: [.25, .5], prop: .08, keep: .1, pitch: .94, flow: 1.2,
     shape: a => 1 + .075 * Math.pow(Math.max(0, Math.sin(a)), 8),
     shell: [247, 150, 150], shell2: [253, 214, 160], core: '#F8CE78', core2: '#EBA640', speck: ['#FFF0B8', '#F2A23A', '#FFFFFF'],
-    ooze: { color: '#EFA233', hi: '#FFE09A', zone: .55 } },
+    ooze: { color: [239, 162, 51], hi: [255, 226, 160], dark: [208, 128, 28], zone: .55 } },
 };
 const ORDER = ['macaron', 'mochi', 'egg', 'peach'];
 let mode = 'macaron', lastKey = '', lastVar = -1;
@@ -89,12 +93,16 @@ const pointers = new Map();
 const dentCv = document.createElement('canvas'); dentCv.width = dentCv.height = 384;
 const dg = dentCv.getContext('2d');
 const DENT_SPAN = 1.7;                           // 捏痕图层覆盖的范围（以半径为单位）
+// 馅：很多小团连成一片。每个像素把附近所有小团的影响加起来，超过门槛就算在馅里面，所以相邻的团会自然融在一起
+const OZ = 200, ozCv = document.createElement('canvas'); ozCv.width = ozCv.height = OZ;
+const og = ozCv.getContext('2d'), ozImg = og.createImageData(OZ, OZ);
+let ozDirty = false, oozeN = 0;
 
 // ---------- 声音 ----------
 // 声音配方参考了开源项目 AhoStudio/cuipi-nienie（MIT 许可）的 app/src/feedback.js：
 // 碎裂声 = 2.6–6.6 千赫、6–20 毫秒的宽带小爆点连成一串，下面垫一层 1.3 千赫左右的"壳体"声和一点低频。
 let ac = null, noiseBuf = null, master = null, soundOn = true, warmed = false;
-const PITCH = 1.18;
+let PITCH = 1.18;
 function audio() {
   if (!soundOn) return null;
   try {
@@ -212,13 +220,14 @@ function newToy(first) {
   for (let i = 0; i < NO; i++) base[i] = F.shape(i / NO * TAU);
   let ph = rnd(0, TAU), ph2 = rnd(0, TAU);
   for (let i = 0; i < NO; i++) { const a = i / NO * TAU; lump[i] = .75 + .3 * Math.sin(a * 3 + ph) + .25 * Math.sin(a * 7 + ph2); }
-  perm.fill(0); wob.fill(0); wv.fill(0); spread = 0; pressT = 0; pop = 0; crumbs = []; blobs = [];
+  perm.fill(0); wob.fill(0); wv.fill(0); spread = 0; pressT = 0; pop = 0; crumbs = []; blobs = []; oozeN = 0; ozDirty = true;
+  PITCH = 1.18 * (F.pitch || 1);
   dg.clearRect(0, 0, 384, 384); pointers.clear();
   const seeds = [];
-  for (let tries = 0; tries < 6000 && seeds.length < 96; tries++) {
+  for (let tries = 0; tries < 9000 && seeds.length < 190; tries++) {
     const x = rnd(-1.15, 1.15), y = rnd(-1.15, 1.15);
     if (Math.hypot(x, y) > baseAt(Math.atan2(y, x)) * .96) continue;
-    if (seeds.every(s => Math.hypot(s[0] - x, s[1] - y) > .165)) seeds.push([x, y]);
+    if (seeds.every(s => Math.hypot(s[0] - x, s[1] - y) > F.cell)) seeds.push([x, y]);
   }
   const outline = []; for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, r = baseAt(a); outline.push([Math.cos(a) * r, Math.sin(a) * r]); }
   cells = [];
@@ -232,10 +241,10 @@ function newToy(first) {
     }
     if (poly.length < 3) continue;
     let mx = 0, my = 0; for (const p of poly) { mx += p[0]; my += p[1]; } mx /= poly.length; my /= poly.length;
-    const t1 = rnd(.04, .17), t2 = t1 + rnd(.35, .8), ang = Math.atan2(my, mx), rr = Math.hypot(mx, my) / baseAt(ang);
+    const t1 = rnd(F.t1[0], F.t1[1]), t2 = t1 + rnd(F.t2[0], F.t2[1]), ang = Math.atan2(my, mx), rr = Math.hypot(mx, my) / baseAt(ang);
     const rgb = F.shell2 ? mix(F.shell2, F.shell, clamp((my + 1) / 2 + rnd(-.06, .06), 0, 1)) : F.shell;
     cells.push({ x: mx, y: my, wx: mx, wy: my, ang, rr2: Math.min(1, rr * rr), poly: poly.map(p => [p[0] - mx, p[1] - my]), ox: 0, oy: 0, rot: 0, tilt: 0,
-      st: 0, stress: 0, t1, t2, t3: t2 + rnd(.6, 1.2), nb: [], frags: null, tone: rnd(-.03, .03), rgb });
+      st: 0, stress: 0, t1, t2, t3: t2 + rnd(F.t3[0], F.t3[1]), nb: [], frags: null, tone: rnd(-.03, .03), rgb });
   }
   for (const c of cells) c.nb = cells.filter(o => o !== c).sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y)).slice(0, 5);
   specks = [];
@@ -266,21 +275,54 @@ function chip(c, n, fast) {
   for (let i = 0; i < n; i++) crumbs.push({ x: c.wx + rnd(-.05, .05), y: c.wy + rnd(-.05, .05), vx: rnd(-1, 1) * fast, vy: rnd(-1.2, .4) * fast,
     r: Math.random() * TAU, vr: rnd(-10, 10), s: rnd(.012, .03), life: 1, l: c.tone + rnd(-.08, .08), rgb: c.rgb });
 }
-function ooze(c) {                                // 中间的壳压碎了，馅从这里冒出来
+function ooze(c) {                                // 中间的壳压碎了，馅从这里冒出来，再压会往旁边淌
   if (!F.ooze || Math.hypot(c.x, c.y) > F.ooze.zone) return;
-  let b = blobs.find(o => Math.hypot(o.x - c.wx, o.y - c.wy) < .16);
-  if (b) b.t = Math.min(.3, b.t + .05); else blobs.push({ x: c.wx, y: c.wy, r: 0, t: rnd(.09, .13), k: rnd(.8, 1.2) });
-  ev.splash++;
+  oozeN++; ozDirty = true; ev.splash++;
+  const o = blobs.find(q => Math.hypot(q.x - c.wx, q.y - c.wy) < .2);
+  if (!o) blobs.push({ x: c.wx, y: c.wy, r: 0, t: rnd(.07, .1) });
+  else {
+    o.t = Math.min(.17, o.t + .02);
+    if (blobs.length < 30) { const a = rnd(0, TAU), d = o.t * rnd(.9, 1.5); blobs.push({ x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d, r: 0, t: rnd(.035, .07) }); }
+  }
+  if (F.ooze.burst && oozeN === F.ooze.burst) {     // 爆浆：一下子涌出来一大摊，还溅出几滴
+    for (let i = 0; i < 7; i++) blobs.push({ x: c.wx + rnd(-.2, .2), y: c.wy + rnd(-.2, .2), r: 0, t: rnd(.06, .13) });
+    for (let i = 0; i < 12; i++) crumbs.push({ x: c.wx, y: c.wy, vx: rnd(-1.6, 1.6), vy: rnd(-1.9, .3), r: 0, vr: 0, s: rnd(.014, .03), life: 1, l: rnd(0, .25), rgb: F.ooze.color, drop: true });
+    ev.splash += 3;
+  }
+}
+function renderOoze() {
+  const d = ozImg.data, k = OZ / (2 * DENT_SPAN), C = F.ooze.color, Hi = F.ooze.hi, Dk = F.ooze.dark;
+  d.fill(0);
+  let x0 = OZ, y0 = OZ, x1 = 0, y1 = 0;
+  for (const b of blobs) { const bx = (b.x + DENT_SPAN) * k, by = (b.y + DENT_SPAN) * k, pad = b.r * k * 3 + 2;
+    x0 = Math.min(x0, bx - pad); x1 = Math.max(x1, bx + pad); y0 = Math.min(y0, by - pad); y1 = Math.max(y1, by + pad); }
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(OZ - 1, Math.ceil(x1)); y1 = Math.min(OZ - 1, Math.ceil(y1));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const ux = x / k - DENT_SPAN, uy = y / k - DENT_SPAN; let f = 0;
+    for (const b of blobs) { const dx = ux - b.x, dy = uy - b.y; f += b.r * b.r / (dx * dx + dy * dy + 1e-5); }
+    if (f < .85) continue;
+    // 边上一圈深色当厚度，往里渐渐变亮；左上方再亮一点当反光
+    let col; if (f < 1.2) col = mix(Dk, C, (f - .85) / .35); else col = mix(C, Hi, Math.min(1, (f - 1.2) / 2.2));
+    const i = (y * OZ + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = Math.min(1, (f - .85) / .12) * 255;
+  }
+  og.putImageData(ozImg, 0, 0); ozDirty = false;
 }
 function bump(c) {
   if (c.st === 0 && c.stress > c.t1) {
     c.st = 1; ev.cracks++; c.rot = rnd(-.07, .07); c.tilt = rnd(-1, 1); c.ox += rnd(-.012, .012); c.oy += rnd(-.012, .012);
-    for (const o of c.nb) if (o.st === 0) o.stress += rnd(0, .1);      // 裂纹会往旁边走
+    for (const o of c.nb) if (o.st === 0) o.stress += rnd(0, F.prop);  // 裂纹会往旁边走
     if (Math.random() < .25) chip(c, 1, .5);
     updateStat();
   } else if (c.st === 1 && c.stress > c.t2) {
     c.st = 2; ev.crush++; c.frags = [];
-    for (let i = 0; i < c.poly.length; i++) {                           // 一块壳碎成几小片
+    if (F.split === 'half') {                                           // 厚壳：一块掰成两半，还是大块
+      const a = rnd(0, TAU), nx = Math.cos(a), ny = Math.sin(a);
+      for (const sg of [1, -1]) {
+        const poly = clipHalf(c.poly, 0, 0, nx * sg, ny * sg); if (poly.length < 3) continue;
+        let mx = 0, my = 0; for (const p of poly) { mx += p[0]; my += p[1]; } mx /= poly.length; my /= poly.length;
+        c.frags.push({ pts: poly.map(p => [(p[0] - mx) * .94, (p[1] - my) * .94]), x: mx - nx * sg * .018, y: my - ny * sg * .018, r: rnd(-.12, .12), l: rnd(-.07, .05) });
+      }
+    } else for (let i = 0; i < c.poly.length; i++) {                    // 薄壳：一块碎成几小片
       const a = c.poly[i], b = c.poly[(i + 1) % c.poly.length], mx = (a[0] + b[0]) / 3, my = (a[1] + b[1]) / 3, k = rnd(.68, .86);
       c.frags.push({ pts: [[-mx * k, -my * k], [(a[0] - mx) * k, (a[1] - my) * k], [(b[0] - mx) * k, (b[1] - my) * k]],
         x: mx + rnd(-.012, .012), y: my + rnd(-.012, .012), r: rnd(-.25, .25), l: rnd(-.12, .1) });
@@ -288,8 +330,8 @@ function bump(c) {
     chip(c, 2, .9); ooze(c); updateStat();
   } else if (c.st === 2 && c.stress > c.t3) {
     c.st = 3; ev.crush++;
-    c.frags = c.frags.filter(() => Math.random() < .4);
-    for (const f of c.frags) { f.x += rnd(-.03, .03); f.y += rnd(-.03, .03); f.r += rnd(-.8, .8); for (const p of f.pts) { p[0] *= .7; p[1] *= .7; } }
+    c.frags = c.frags.filter(() => Math.random() < F.keep);
+    for (const f of c.frags) { f.x += rnd(-.03, .03); f.y += rnd(-.03, .03); f.r += rnd(-.8, .8); for (const p of f.pts) { p[0] *= F.shrink || .7; p[1] *= F.shrink || .7; } }
     chip(c, 3, 1.2); ooze(c);
   }
 }
@@ -328,11 +370,14 @@ function step(dt) {
     if (soft > .3) {
       for (let i = 0; i < NO; i++) {
         const a = i / NO * TAU, r = base[i] * gk + perm[i], de = Math.hypot(Math.cos(a) * r - q.x, Math.sin(a) * r - q.y);
-        if (de < .85) perm[i] = Math.min(.27, perm[i] + dt * .34 * (1 - de / .85) * q.s * soft * lump[i]);
+        if (de < .85) perm[i] = Math.min(.27, perm[i] + dt * .34 * (F.flow || 1) * (1 - de / .85) * q.s * soft * lump[i]);
       }
       spread = Math.min(.13, spread + dt * .05 * soft);
     }
-    for (const b of blobs) if (Math.hypot(b.x - q.x, b.y - q.y) < .3) b.t = Math.min(.34, b.t + dt * .05);
+    for (const b of blobs) {                                            // 手指压着馅，馅会被挤着往旁边淌
+      const dx = b.x - q.x, dy = b.y - q.y, d = Math.hypot(dx, dy) || 1;
+      if (d < .42) { const k = dt * .16 * (1 - d / .42); b.x += dx / d * k; b.y += dy / d * k; b.t = Math.min(.2, b.t + dt * .03); ozDirty = true; }
+    }
     q.dt += dt; if (q.dt > .05) { q.dt = 0; if (q.ink > .004) { const a = Math.min(.03, q.ink); q.ink -= a; stamp(q.x, q.y, .24, a); } }
     q.rub = 0;
   }
@@ -343,7 +388,7 @@ function step(dt) {
     const l = wob[(i + NO - 1) % NO], r = wob[(i + 1) % NO];
     wv[i] += (-160 * wob[i] - 13 * wv[i] + 40 * (l + r - 2 * wob[i])) * dt; wob[i] += wv[i] * dt;
   }
-  for (const b of blobs) b.r += (b.t - b.r) * Math.min(1, dt * 5);
+  for (const b of blobs) { const dr = (b.t - b.r) * Math.min(1, dt * 5); if (Math.abs(dr) > 2e-4) { b.r += dr; ozDirty = true; } }
   for (let i = crumbs.length - 1; i >= 0; i--) {
     const p = crumbs[i]; p.vy += 3.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life -= dt * .9;
     if (p.life <= 0) crumbs.splice(i, 1);
@@ -426,13 +471,11 @@ function draw() {
   g.drawImage(dentCv, cx - DENT_SPAN * S, cy - DENT_SPAN * S, DENT_SPAN * 2 * S, DENT_SPAN * 2 * S);
   g.globalCompositeOperation = 'source-over';
   // 冒出来的馅
-  for (const b of blobs) {
-    const bx = cx + b.x * S, by = cy + b.y * S, br = b.r * S;
-    if (br < 1) continue;
-    gr = g.createRadialGradient(bx - br * .3, by - br * .35, br * .1, bx, by, br);
-    gr.addColorStop(0, F.ooze.hi); gr.addColorStop(.55, F.ooze.color); gr.addColorStop(1, F.ooze.color);
-    g.fillStyle = gr; g.beginPath(); g.ellipse(bx, by, br * b.k, br / b.k, 0, 0, TAU); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(bx - br * .32, by - br * .38, br * .2, br * .11, -.6, 0, TAU); g.fill();
+  if (F.ooze && blobs.length) {
+    if (ozDirty) renderOoze();
+    g.drawImage(ozCv, cx - DENT_SPAN * S, cy - DENT_SPAN * S, DENT_SPAN * 2 * S, DENT_SPAN * 2 * S);
+    g.fillStyle = 'rgba(255,255,255,.6)';
+    for (const b of blobs) if (b.r > .075) { g.beginPath(); g.ellipse(cx + (b.x - b.r * .3) * S, cy + (b.y - b.r * .36) * S, b.r * S * .22, b.r * S * .1, -.6, 0, TAU); g.fill(); }
   }
   g.lineWidth = S * .05; g.strokeStyle = 'rgba(120,78,52,.16)'; bodyPath(S); g.stroke();
   g.restore();
@@ -446,7 +489,7 @@ function draw() {
       g.beginPath(); for (let i = 0; i < c.poly.length; i++) { const p = c.poly[i]; i ? g.lineTo(p[0] * S, p[1] * S) : g.moveTo(p[0] * S, p[1] * S); } g.closePath();
       if (c.st === 0) { g.fillStyle = g.strokeStyle = shade(lit - c.tone * .7, c.rgb); g.lineWidth = 1.4; g.fill(); g.stroke(); }
       else {
-        g.fillStyle = 'rgba(70,40,30,.22)'; g.save(); g.translate(S * .012, S * .018); g.fill(); g.restore();
+        g.fillStyle = `rgba(50,22,18,${F.shadowA || .22})`; g.save(); g.translate(S * .012, S * .018); g.fill(); g.restore();
         g.fillStyle = shade(lit + c.tilt * .13, c.rgb); g.fill();
         g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.5)'; g.stroke();
       }
@@ -454,8 +497,8 @@ function draw() {
     } else {
       for (const f of c.frags) {
         g.save(); g.translate(px + f.x * S, py + f.y * S); g.rotate(f.r);
-        g.beginPath(); g.moveTo(f.pts[0][0] * S, f.pts[0][1] * S); g.lineTo(f.pts[1][0] * S, f.pts[1][1] * S); g.lineTo(f.pts[2][0] * S, f.pts[2][1] * S); g.closePath();
-        g.fillStyle = 'rgba(70,40,30,.2)'; g.save(); g.translate(S * .01, S * .014); g.fill(); g.restore();
+        g.beginPath(); for (let i = 0; i < f.pts.length; i++) { const p = f.pts[i]; i ? g.lineTo(p[0] * S, p[1] * S) : g.moveTo(p[0] * S, p[1] * S); } g.closePath();
+        g.fillStyle = `rgba(50,22,18,${F.shadowA || .2})`; g.save(); g.translate(S * .01, S * .014); g.fill(); g.restore();
         g.fillStyle = shade(lit + f.l, c.rgb); g.fill(); g.restore();
       }
     }
@@ -481,7 +524,7 @@ function draw() {
   g.restore();
   // 飞出去的碎渣
   for (const p of crumbs) { g.save(); g.globalAlpha = clamp(p.life * 2, 0, 1); g.translate(cx + p.x * S, cy + p.y * S); g.rotate(p.r);
-    g.fillStyle = shade(p.l, p.rgb); g.beginPath(); g.moveTo(-p.s * S, -p.s * S * .5); g.lineTo(p.s * S * .8, -p.s * S * .7); g.lineTo(p.s * S, p.s * S * .5); g.lineTo(-p.s * S * .6, p.s * S * .7); g.closePath(); g.fill(); g.restore(); }
+    g.fillStyle = shade(p.l, p.rgb); g.beginPath(); if (p.drop) g.arc(0, 0, p.s * S, 0, TAU); else g.moveTo(-p.s * S, -p.s * S * .5); if (!p.drop) { g.lineTo(p.s * S * .8, -p.s * S * .7); g.lineTo(p.s * S, p.s * S * .5); g.lineTo(-p.s * S * .6, p.s * S * .7); g.closePath(); } g.fill(); g.restore(); }
   // 袋子：一层透明膜、两道反光、封口条和标签
   rrect(cx - B, cy - B * 1.02, B * 2, B * 2.04, R * .07);
   g.fillStyle = 'rgba(255,255,255,.07)'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.75)'; g.stroke();
