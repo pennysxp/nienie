@@ -43,6 +43,7 @@
   <div class="row seg" id="forms" role="group" aria-label="形式">
     <button type="button" data-f="crisp" class="on" aria-pressed="true">袋装脆皮</button>
     <button type="button" data-f="soft" aria-pressed="false">软糯裸捏</button>
+    <button type="button" data-f="bun" aria-pressed="false">胖团子</button>
   </div>
   <div class="row chips" id="chips" role="group" aria-label="款式"></div>
   <div class="row">
@@ -413,6 +414,7 @@ function poke(q, k) {                                                    // 按�
 const unit = e => ({ x: (e.clientX - cx) / R, y: (e.clientY - cy) / R });
 cv.addEventListener('pointerdown', e => {
   if (form === 'soft') return softDown(e);
+  if (form === 'bun') return bunDown(e);
   const p = unit(e); audio();
   if (!inside(p.x, p.y)) return;
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -421,6 +423,7 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   if (form === 'soft') return softMove(e);
+  if (form === 'bun') return bunMove(e);
   const q = pointers.get(e.pointerId); if (!q) return;
   const p = unit(e), d = Math.hypot(p.x - q.x, p.y - q.y);
   q.x = p.x; q.y = p.y; q.rub = Math.min(.5, q.rub + d * 1.6); q.travel += d; q.ink = Math.min(.12, q.ink + d * .12);
@@ -429,7 +432,7 @@ cv.addEventListener('pointermove', e => {
     for (const c of cells) if (c.st >= 2 && Math.hypot(c.wx - q.x, c.wy - q.y) < .3) { ev.ticks++; break; }
   }
 });
-function lift(e) { if (form === 'soft') return softUp(e); const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7; poke(q, .22); }
+function lift(e) { if (form === 'soft') return softUp(e); if (form === 'bun') return bunUp(e); const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7; poke(q, .22); }
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 document.getElementById('btn-new').addEventListener('click', () => { unlock(); fresh(); sfx.fresh(); });
@@ -440,22 +443,22 @@ bs.addEventListener('click', () => {
   if (soundOn) { unlock(); sfx.crack(1); }
 });
 const chips = document.getElementById('chips'), forms = document.getElementById('forms');
-function fresh() { if (form === 'soft') softNew(); else newToy(); }
+function fresh() { if (form === 'soft') softNew(); else if (form === 'bun') bunNew(); else newToy(); }
 function buildChips() {                           // 款式按钮跟着当前的形式换
   chips.textContent = '';
-  const soft = form === 'soft', cur = soft ? softMode : mode;
-  for (const k of [...(soft ? SORDER : ORDER), 'blind']) {
+  const set = form === 'soft' ? [SORDER, SOFT, softMode] : form === 'bun' ? [BORDER, BUN, bunMode] : [ORDER, STYLES, mode], cur = set[2], f = form;
+  for (const k of [...set[0], 'blind']) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
-    b.textContent = k === 'blind' ? '盲盒' : (soft ? SOFT[k] : STYLES[k]).chip;
+    b.textContent = k === 'blind' ? '盲盒' : set[1][k].chip;
     b.classList.toggle('on', k === cur); b.setAttribute('aria-pressed', String(k === cur));
-    b.addEventListener('click', () => { if (soft) softMode = k; else mode = k; buildChips(); unlock(); fresh(); sfx.fresh(); });
+    b.addEventListener('click', () => { if (f === 'soft') softMode = k; else if (f === 'bun') bunMode = k; else mode = k; buildChips(); unlock(); fresh(); sfx.fresh(); });
     chips.appendChild(b);
   }
 }
 for (const b of forms.children) b.addEventListener('click', () => {
   form = b.dataset.f; pointers.clear();
   for (const o of forms.children) { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }
-  document.getElementById('sub').textContent = form === 'soft' ? '按住、点、搓、拉都试试。' : '按住不放，先裂后碎再压扁。捏烂了就换一颗。';
+  document.getElementById('sub').textContent = form === 'soft' ? '按住、点、搓、拉都试试。' : form === 'bun' ? '按扁它，拉长它，松手会弹回来。' : '按住不放，先裂后碎再压扁。捏烂了就换一颗。';
   buildChips(); unlock(); fresh(); sfx.fresh();
 });
 
@@ -774,6 +777,135 @@ function softDraw() {
   table(false);
 }
 
+// ---------- 第三种形式：胖团子 ----------
+// 正面看的一个软团子：按住会被压扁，拖着能拉长，松手会弹回来晃几下。捏不坏，可以一直欺负
+const BUN = {
+  paw: { chip: '猫爪', name: '猫爪', bg: '#FCEEF0', body: [255, 247, 242], edge: [233, 204, 194], pad: [255, 160, 180], pitch: 1.05 },
+  chick: { chip: '小鸡团子', name: '小鸡团子', bg: '#FFF5DC', body: [255, 226, 118], edge: [238, 184, 60], pitch: 1.25 },
+};
+const BORDER = ['paw', 'chick'], BASE = .72, TOES = [-1.05, -.37, .37, 1.05];
+let bn = null, lastBun = '', bunMode = 'paw';
+function bunNew() {
+  let key = bunMode;
+  if (key === 'blind') { do { key = BORDER[Math.floor(Math.random() * BORDER.length)]; } while (key === lastBun); }
+  lastBun = key;
+  const T = BUN[key];
+  document.body.style.background = T.bg; document.getElementById('name').textContent = T.name; PITCH = 1.18 * T.pitch;
+  const rest = [];
+  for (let i = 0; i < 84; i++) {
+    const a = i / 84 * TAU, c = Math.cos(a), s = Math.sin(a); let r;
+    if (key === 'paw') { r = 1 / Math.hypot(c / .84, s / .64);
+      for (const ta of TOES) { let d = a - (-Math.PI / 2 + ta); while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; r += (Math.abs(ta) > .6 ? .15 : .2) * Math.exp(-(d / .2) * (d / .2)); } }
+    else { const n = 2.35; r = 1 / Math.pow(Math.pow(Math.abs(c / .8), n) + Math.pow(Math.abs(s / .72), n), 1 / n); if (s > 0) r *= 1 - .06 * s * s; }
+    rest.push({ x: c * r, y: s * r });
+  }
+  let maxY = -9; for (const p of rest) maxY = Math.max(maxY, p.y);
+  const oy = BASE - maxY; let top = 9; for (const p of rest) { p.y += oy; top = Math.min(top, p.y); }
+  bn = { T, key, rest, cur: rest.map(p => ({ x: p.x, y: p.y })), oy, top, grabs: [], sq: 0, sv: 0, flat: false, n: 0, parts: [], blink: rnd(1.5, 3.5), sp: 0, spv: 0, time: 0, net: 0, daze: 0 };
+  pointers.clear(); pop = 0; made++; document.getElementById('count').textContent = made; bunStat();
+}
+function bunStat() { document.getElementById('shellStat').textContent = bn.n ? '捏扁了 ' + bn.n + ' 下' : '还没下手'; }
+function bunMap(x, y) {                           // 团子上的每个点：先整体压扁，再被手指拖着走，底部粘在台面上
+  const b = bn, sx = 1 + .45 * b.sq, sy = 1 - .5 * b.sq, a = clamp((BASE - y) / .5, 0, 1); let dx = 0, dy = 0;
+  for (const gb of b.grabs) { const ax = x - gb.x, ay = y - gb.y, w = Math.exp(-(ax * ax + ay * ay) / .22); dx += gb.ox * w; dy += gb.oy * w; }
+  return { x: x * sx + dx * a, y: BASE - (BASE - y) * sy + dy * a };
+}
+const bunit = e => ({ x: (e.clientX - cx) / R, y: (e.clientY - cy) / R });
+function chirp(k) { if (!okA()) return; const t = ac.currentTime + .002; tone(t, .055, 2300, 3300, .07 * k, .004); tone(t + .075, .05, 2700, 3700, .05 * k, .004); }
+function boop() { if (!okA()) return; const t = ac.currentTime + .002; tone(t, .05, 1300, 2100, .05, .004); }
+function bunDown(e) {
+  const p = bunit(e), b = bn; audio();
+  if (!inPoly(p.x, p.y, b.cur)) return;
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  const sx = 1 + .45 * b.sq, sy = 1 - .5 * b.sq;
+  const gb = { x: p.x / sx, y: clamp(BASE - (BASE - p.y) / sy, b.top, BASE - .12), ox: 0, oy: 0, vx: 0, vy: 0, held: true };
+  b.grabs.push(gb); if (b.grabs.length > 6) b.grabs.shift();
+  pointers.set(e.pointerId, { x: p.x, y: p.y, sx: p.x, sy: p.y, h: 0, s: 0, g: gb, chunk: 0 }); ev.squish = .9; b.sv += 1.5;
+}
+function bunMove(e) {
+  const q = pointers.get(e.pointerId); if (!q) return;
+  const p = bunit(e); q.chunk += Math.hypot(p.x - q.x, p.y - q.y); q.x = p.x; q.y = p.y;
+  let ox = p.x - q.sx, oy = p.y - q.sy; const d = Math.hypot(ox, oy); if (d > 1.25) { ox *= 1.25 / d; oy *= 1.25 / d; }
+  q.g.ox = ox; q.g.oy = Math.min(oy, .25);
+  if (q.chunk > .1) { q.chunk = 0; ev.rub++; }
+}
+function bunUp(e) {
+  const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); q.g.held = false;
+  if (Math.hypot(q.g.ox, q.g.oy) > .45) { boop(); bn.daze = .9; } else ev.land = .5;
+}
+function bunStep(dt) {
+  const b = bn; b.time += dt; if (pop < 1) pop = Math.min(1, pop + dt * 3.2);
+  let net = 0; for (const q of pointers.values()) { q.h += dt; q.s = Math.min(1, q.s + dt * 6); net = Math.max(net, Math.hypot(q.g.ox, q.g.oy)); }
+  b.net = net;
+  const tgt = pointers.size ? clamp(1 - net / .5, 0, 1) : .012 * Math.sin(b.time * 2.2), k = pointers.size ? 80 : 150, c = pointers.size ? 13 : 7.5;
+  b.sv += ((tgt - b.sq) * k - b.sv * c) * dt; b.sq = clamp(b.sq + b.sv * dt, -.3, 1.08);
+  for (let i = b.grabs.length - 1; i >= 0; i--) { const gb = b.grabs[i]; if (gb.held) continue;      // 松手：弹回去，晃几下
+    gb.vx += (-gb.ox * 190 - gb.vx * 8.5) * dt; gb.vy += (-gb.oy * 190 - gb.vy * 8.5) * dt; gb.ox += gb.vx * dt; gb.oy += gb.vy * dt;
+    if (Math.abs(gb.ox) + Math.abs(gb.oy) < .004 && Math.abs(gb.vx) + Math.abs(gb.vy) < .05) b.grabs.splice(i, 1); }
+  const spT = Math.max(clamp(b.sq, 0, 1), clamp(net * 1.2, 0, 1)); b.spv += ((spT - b.sp) * 120 - b.spv * 9) * dt; b.sp += b.spv * dt;
+  if (b.sq > .78 && !b.flat) { b.flat = true; b.n++; bunStat(); buzz([14, 30, 14]);
+    if (b.key === 'chick') { chirp(1); for (let i = 0; i < 5; i++) b.parts.push({ x: rnd(-.5, .5), y: BASE - .25, vx: rnd(-1.4, 1.4), vy: rnd(-2.2, -1), rot: rnd(0, TAU), vr: rnd(-6, 6), t: 0 }); }
+    else { ev.squish = 1; ev.land = .8; } }
+  if (b.sq < .3) b.flat = false;
+  for (let i = b.parts.length - 1; i >= 0; i--) { const p = b.parts[i]; p.t += dt; p.vy += 2.6 * dt; p.vx *= Math.exp(-2 * dt); p.vy *= Math.exp(-2.5 * dt); p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; if (p.t > 1.6) b.parts.splice(i, 1); }
+  b.blink -= dt; if (b.blink < -.12) b.blink = rnd(2, 4.5);
+  if (b.daze > 0) b.daze -= dt;
+  for (let i = 0; i < b.rest.length; i++) { const m = bunMap(b.rest[i].x, b.rest[i].y); b.cur[i].x = m.x; b.cur[i].y = m.y; }
+}
+function bunDraw() {
+  const b = bn, T = b.T, sq = b.sq, q0 = clamp(sq, 0, 1);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
+  const S = R * (pop < 1 ? 1 - Math.pow(1 - pop, 3) * .35 : 1);
+  const X = x => cx + x * S, Y = y => cy + y * S, M = (x, y) => { const m = bunMap(x, y); return [X(m.x), Y(m.y)]; };
+  const ell = (px, py, rx, ry, rot) => { g.beginPath(); g.ellipse(px, py, Math.max(.1, rx), Math.max(.1, ry), rot || 0, 0, TAU); };
+  const body = () => { const p = b.cur, n = p.length; g.beginPath(); g.moveTo((X(p[n - 1].x) + X(p[0].x)) / 2, (Y(p[n - 1].y) + Y(p[0].y)) / 2);
+    for (let i = 0; i < n; i++) { const a = p[i], c = p[(i + 1) % n]; g.quadraticCurveTo(X(a.x), Y(a.y), (X(a.x) + X(c.x)) / 2, (Y(a.y) + Y(c.y)) / 2); } g.closePath(); };
+  let minX = 9, maxX = -9, minY = 9; for (const p of b.cur) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); }
+  // 台面上的影子
+  g.save(); g.fillStyle = 'rgba(90,60,60,.22)'; g.filter = 'blur(' + (S * .05).toFixed(1) + 'px)'; ell(X((minX + maxX) / 2), Y(BASE) + S * .03, S * (maxX - minX) * .52, S * .085); g.fill(); g.restore();
+  if (b.key === 'chick') {                        // 小脚和头顶的呆毛画在身体后面
+    g.strokeStyle = '#F28C28'; g.lineWidth = S * .05; g.lineCap = 'round';
+    for (const d of [-1, 1]) { g.beginPath(); g.moveTo(X(d * .22), Y(BASE) - S * .03); g.lineTo(X(d * .22), Y(BASE) + S * .05); g.moveTo(X(d * .22) - S * .05, Y(BASE) + S * .05); g.lineTo(X(d * .22) + S * .06, Y(BASE) + S * .05); g.stroke(); }
+    const [tx, ty] = M(0, b.top + .03); g.fillStyle = shade(-.08, T.edge);
+    for (const d of [-.5, 0, .5]) { g.save(); g.translate(tx, ty); g.rotate(d + b.sv * .04); ell(0, -S * .07, S * .035, S * .09); g.fill(); g.restore(); }
+    for (const d of [-1, 1]) { const [wx, wy] = M(d * .76, b.oy + .12); g.save(); g.translate(wx, wy); g.rotate(d * (-.25 - q0 * .9 - b.sp * .25)); g.fillStyle = shade(-.04, T.edge); ell(d * S * .04, 0, S * .1, S * .17); g.fill(); g.restore(); }
+  }
+  // 身体
+  body(); const bw0 = maxX - minX, bh0 = BASE - minY;
+  let gr = g.createRadialGradient(X(minX + bw0 * .36), Y(minY + bh0 * .3), S * .05, X(minX + bw0 * .5), Y(minY + bh0 * .55), S * Math.max(bw0, bh0) * .72); gr.addColorStop(0, shade(.55, T.body)); gr.addColorStop(.55, rgba(T.body, 1)); gr.addColorStop(1, rgba(T.edge, 1));
+  g.fillStyle = gr; g.fill();
+  g.save(); body(); g.clip();
+  for (const q of pointers.values()) { const r = S * .34; gr = g.createRadialGradient(X(q.x), Y(q.y), 0, X(q.x), Y(q.y), r); gr.addColorStop(0, `rgba(120,70,70,${.16 * q.s})`); gr.addColorStop(1, 'rgba(120,70,70,0)'); g.fillStyle = gr; ell(X(q.x), Y(q.y), r, r); g.fill(); }
+  { const [lx, ly] = M(-.3, b.top + (b.key === 'paw' ? .42 : .2)); g.fillStyle = 'rgba(255,255,255,.75)'; ell(lx, ly, S * .2 * (1 + .3 * q0), S * .07 * (1 - .3 * q0), -.4); g.fill(); }
+  g.restore();
+  g.lineWidth = 1.2; g.strokeStyle = rgba(mix(T.edge, [120, 80, 70], .25), .7); body(); g.stroke();
+  const sxk = 1 + .3 * q0, syk = 1 - .28 * q0;
+  if (b.key === 'paw') {
+    const padFill = (px, py, r) => { const gd = g.createRadialGradient(px - r * .3, py - r * .4, r * .1, px, py, r * 1.3); gd.addColorStop(0, '#FFD0DA'); gd.addColorStop(.65, '#FF9FB3'); gd.addColorStop(1, '#EC7C96'); g.fillStyle = gd; };
+    TOES.forEach(ta => {
+      const big = Math.abs(ta) < .6, rr = big ? .6 : .56, x0 = Math.sin(ta) * .84 * rr + Math.sign(ta) * b.sp * .07 * (big ? .5 : 1), y0 = b.oy - Math.cos(ta) * .64 * rr - (big ? .13 : .04);
+      const [px, py] = M(x0, y0), rx = S * .115 * sxk, ry = S * .14 * syk;
+      if (q0 > .55) { const L = (q0 - .55) * S * .3; g.save(); g.translate(px, py - ry * .8); g.rotate(ta * .5); g.fillStyle = '#FFFFFF'; g.strokeStyle = 'rgba(190,160,150,.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-S * .03, 0); g.quadraticCurveTo(0, -L * 1.4, S * .012, -L); g.lineTo(S * .03, 0); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+      padFill(px, py, rx); g.save(); g.translate(px, py); g.rotate(ta * .45); ell(0, 0, rx, ry); g.fill(); g.fillStyle = 'rgba(255,255,255,.5)'; ell(-rx * .25, -ry * .4, rx * .35, ry * .18, -.4); g.fill(); g.restore();
+    });
+    const [px, py] = M(0, b.oy + .2), w = S * .3 * sxk * (1 + b.sp * .06), h = S * .2 * syk;
+    padFill(px, py, w); ell(px, py - h * .15, w, h); g.fill(); ell(px - w * .6, py + h * .35, w * .5, h * .72); g.fill(); ell(px + w * .6, py + h * .35, w * .5, h * .72); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.45)'; ell(px - w * .3, py - h * .55, w * .35, h * .2, -.25); g.fill();
+  } else {
+    const squish = q0 > .3, pulled = b.net > .35 || b.daze > 0, ink = '#3B2A20';
+    for (const d of [-1, 1]) { const [bx, by] = M(d * .46, b.oy + .13); g.fillStyle = `rgba(255,140,120,${.5 + .3 * q0})`; ell(bx, by, S * .11 * sxk, S * .06, 0); g.fill(); }
+    g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = S * .035; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const d of [-1, 1]) { const [ex, ey] = M(d * .27, b.oy - .04), z = S * .055;
+      if (squish) { g.beginPath(); g.moveTo(ex - d * z, ey - z * .8); g.lineTo(ex + d * z * .7, ey); g.lineTo(ex - d * z, ey + z * .8); g.stroke(); }
+      else if (pulled) { g.fillStyle = '#FFFFFF'; ell(ex, ey, z * 1.25, z * 1.25); g.fill(); g.lineWidth = S * .02; g.stroke(); g.lineWidth = S * .035; g.fillStyle = ink; ell(ex, ey, z * .4, z * .4); g.fill(); }
+      else if (b.blink < 0) { g.beginPath(); g.moveTo(ex - z, ey); g.lineTo(ex + z, ey); g.stroke(); }
+      else { ell(ex, ey, z, z); g.fill(); g.fillStyle = '#FFFFFF'; ell(ex - z * .3, ey - z * .35, z * .32, z * .32); g.fill(); g.fillStyle = ink; } }
+    const [mx, my] = M(0, b.oy + .07), bw = S * .085 * sxk, bh = S * (pulled ? .11 : .07) * syk;
+    g.fillStyle = '#F28C28'; g.beginPath(); g.moveTo(mx - bw, my); g.quadraticCurveTo(mx, my - bh * .5, mx + bw, my); g.quadraticCurveTo(mx, my + bh * 2.2, mx - bw, my); g.fill();
+    if (pulled) { const [dx2, dy2] = M(.52, b.oy - .28); g.fillStyle = '#9FD3F2'; g.beginPath(); g.moveTo(dx2, dy2 - S * .07); g.quadraticCurveTo(dx2 + S * .05, dy2 + S * .02, dx2, dy2 + S * .04); g.quadraticCurveTo(dx2 - S * .05, dy2 + S * .02, dx2, dy2 - S * .07); g.fill(); }
+    for (const p of b.parts) { g.save(); g.translate(X(p.x), Y(p.y)); g.rotate(p.rot); g.globalAlpha = clamp(1.6 - p.t, 0, 1); g.fillStyle = shade(.15, T.body); ell(0, 0, S * .06, S * .022); g.fill(); g.restore(); }
+  }
+}
 // ---------- 主循环 ----------
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2.5); W = window.innerWidth; H = window.innerHeight;
@@ -785,7 +917,7 @@ buildChips(); newToy(true); pop = 1;
 let last = performance.now();
 function frame(t) {
   const dt = Math.min(.033, (t - last) / 1000); last = t;
-  if (form === 'soft') { softStep(dt); flush(); softDraw(); } else { step(dt); flush(); draw(); }
+  if (form === 'soft') { softStep(dt); flush(); softDraw(); } else if (form === 'bun') { bunStep(dt); flush(); bunDraw(); } else { step(dt); flush(); draw(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
