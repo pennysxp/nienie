@@ -14,7 +14,7 @@
   header { position: fixed; left: 0; right: 0; top: 0; padding: calc(14px + env(safe-area-inset-top)) 18px 0;
     display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
   h1 { margin: 0; font-size: 20px; letter-spacing: .04em; }
-  .sub { font-size: 12px; color: var(--mute); margin-top: 4px; max-width: 22em; line-height: 1.5; }
+  .sub { font-size: 12px; color: var(--mute); margin-top: 4px; max-width: 15em; line-height: 1.5; }
   .stat { text-align: right; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; line-height: 1.6; white-space: nowrap; }
   .stat b { font-size: 20px; color: var(--ink); font-weight: 600; }
   footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 10px calc(16px + env(safe-area-inset-bottom));
@@ -23,6 +23,9 @@
   button { font: inherit; font-size: 14px; border: 1px solid rgba(59,42,32,.14); background: rgba(255,255,255,.78);
     color: var(--ink); padding: 10px 20px; border-radius: 999px; cursor: pointer; }
   .chips button { font-size: 13px; padding: 7px 13px; }
+  .seg { gap: 0; background: rgba(255,255,255,.6); border-radius: 999px; padding: 3px; border: 1px solid rgba(59,42,32,.1); }
+  .seg button { border: 0; background: transparent; font-size: 13px; padding: 7px 16px; }
+  .seg button.on { background: var(--ink); color: #fff; }
   button.primary, button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 </style>
@@ -32,11 +35,15 @@
 <header>
   <div>
     <h1>捏捏小铺</h1>
-    <div class="sub">按住不放，先裂后碎再压扁。捏烂了就换一颗。</div>
+    <div class="sub" id="sub">按住不放，先裂后碎再压扁。捏烂了就换一颗。</div>
   </div>
   <div class="stat"><span id="name">草莓薄脆</span> · 第 <b id="count">1</b> 颗<br><span id="shellStat">脆皮完好</span></div>
 </header>
 <footer>
+  <div class="row seg" id="forms" role="group" aria-label="形式">
+    <button type="button" data-f="crisp" class="on" aria-pressed="true">袋装脆皮</button>
+    <button type="button" data-f="soft" aria-pressed="false">软糯裸捏</button>
+  </div>
   <div class="row chips" id="chips" role="group" aria-label="款式"></div>
   <div class="row">
     <button id="btn-new" class="primary" type="button">换一颗</button>
@@ -79,7 +86,7 @@ const STYLES = {
     ooze: { color: [239, 162, 51], hi: [255, 226, 160], dark: [208, 128, 28], zone: .55 } },
 };
 const ORDER = ['macaron', 'mochi', 'egg', 'peach'];
-let mode = 'macaron', lastKey = '', lastVar = -1;
+let mode = 'macaron', lastKey = '', lastVar = -1, form = 'crisp', softMode = 'berry';
 let F = null;
 
 const NO = 96;                                   // 轮廓点数
@@ -402,6 +409,7 @@ function poke(q, k) {                                                    // 按�
 // ---------- 指针 ----------
 const unit = e => ({ x: (e.clientX - cx) / R, y: (e.clientY - cy) / R });
 cv.addEventListener('pointerdown', e => {
+  if (form === 'soft') return softDown(e);
   const p = unit(e); audio();
   if (!inside(p.x, p.y)) return;
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -409,6 +417,7 @@ cv.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, q); ev.squish = .9; poke(q, -.35);
 });
 cv.addEventListener('pointermove', e => {
+  if (form === 'soft') return softMove(e);
   const q = pointers.get(e.pointerId); if (!q) return;
   const p = unit(e), d = Math.hypot(p.x - q.x, p.y - q.y);
   q.x = p.x; q.y = p.y; q.rub = Math.min(.5, q.rub + d * 1.6); q.travel += d; q.ink = Math.min(.12, q.ink + d * .12);
@@ -417,23 +426,35 @@ cv.addEventListener('pointermove', e => {
     for (const c of cells) if (c.st >= 2 && Math.hypot(c.wx - q.x, c.wy - q.y) < .3) { ev.ticks++; break; }
   }
 });
-function lift(e) { const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7; poke(q, .22); }
+function lift(e) { if (form === 'soft') return softUp(e); const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7; poke(q, .22); }
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.getElementById('btn-new').addEventListener('click', () => { unlock(); newToy(); sfx.fresh(); });
+document.getElementById('btn-new').addEventListener('click', () => { unlock(); fresh(); sfx.fresh(); });
 const bs = document.getElementById('btn-sound');
 bs.addEventListener('click', () => {
   soundOn = !soundOn; bs.classList.toggle('on', soundOn); bs.setAttribute('aria-pressed', String(soundOn));
   if (master) master.gain.value = soundOn ? .9 : 0;
   if (soundOn) { unlock(); sfx.crack(1); }
 });
-const chips = document.getElementById('chips');
-for (const k of [...ORDER, 'blind']) {
-  const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = k === 'blind' ? '盲盒' : STYLES[k].chip;
-  b.addEventListener('click', () => { mode = k; for (const o of chips.children) { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); } unlock(); newToy(); sfx.fresh(); });
-  chips.appendChild(b);
+const chips = document.getElementById('chips'), forms = document.getElementById('forms');
+function fresh() { if (form === 'soft') softNew(); else newToy(); }
+function buildChips() {                           // 款式按钮跟着当前的形式换
+  chips.textContent = '';
+  const soft = form === 'soft', cur = soft ? softMode : mode;
+  for (const k of [...(soft ? SORDER : ORDER), 'blind']) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
+    b.textContent = k === 'blind' ? '盲盒' : (soft ? SOFT[k] : STYLES[k]).chip;
+    b.classList.toggle('on', k === cur); b.setAttribute('aria-pressed', String(k === cur));
+    b.addEventListener('click', () => { if (soft) softMode = k; else mode = k; buildChips(); unlock(); fresh(); sfx.fresh(); });
+    chips.appendChild(b);
+  }
 }
-chips.firstChild.classList.add('on');
+for (const b of forms.children) b.addEventListener('click', () => {
+  form = b.dataset.f; pointers.clear();
+  for (const o of forms.children) { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }
+  document.getElementById('sub').textContent = form === 'soft' ? '按住、点、搓、拉都试试。' : '按住不放，先裂后碎再压扁。捏烂了就换一颗。';
+  buildChips(); unlock(); fresh(); sfx.fresh();
+});
 
 // ---------- 画 ----------
 const shade = (l, s) => { const k = l >= 0 ? 255 : 0, a = Math.min(1, Math.abs(l));
@@ -541,6 +562,215 @@ function draw() {
   g.fillStyle = 'rgba(59,42,32,.78)'; g.fillText(F.name, cx, ly + lh * .52);
 }
 
+// ---------- 第二种形式：软糯裸捏 ----------
+// 主角是软体本身：能压扁、能拉长，不回弹。上面盖一层半透明的脆壳，堆着装饰，一捏就移位、滚到台面上
+const KY = .6;                                   // 斜着看：前后方向压到六成，下面露出侧面的厚度
+const SOFT = {
+  berry: { chip: '草莓奶砖', name: '草莓奶砖', bg: '#ECE9F6', body: [247, 198, 212], coat: [170, 204, 244], drizzle: '#3A2420', pitch: 1,
+    tops: ['strawberry', 'cream', 'cherry', 'strawberry', 'cream', 'cherry'], spr: ['#F7C948', '#8B6BC7', '#FFFFFF', '#F2A0B8', '#7EC8A0'], bead: ['#F7C948', '#7AB6F0', '#F2A0B8', '#FFFFFF'] },
+  matcha: { chip: '抹茶奶砖', name: '抹茶奶砖', bg: '#EDF0E2', body: [182, 208, 146], coat: [252, 246, 226], drizzle: '#3E5A2A', pitch: .9,
+    tops: ['bean', 'cream', 'mint', 'bean', 'cream', 'bean'], spr: ['#F3D27A', '#FFFFFF', '#C9824B', '#7A9A4A'], bead: ['#8E3B3B', '#FFFFFF', '#F3D27A'] },
+  taro: { chip: '芋泥团子', name: '芋泥团子', bg: '#F1EAF3', round: true, body: [194, 166, 218], coat: [250, 222, 170], drizzle: '#A85E1E', pitch: 1.1,
+    tops: ['blueberry', 'cream', 'blueberry', 'mint', 'blueberry', 'cream'], spr: ['#FFFFFF', '#FFF3D6', '#F2A0B8', '#8B6BC7'], bead: ['#FFFFFF', '#F7C948', '#8B6BC7'] },
+};
+const SORDER = ['berry', 'matcha', 'taro'];
+let sf = null, lastSoft = '';
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+function polyArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i].x * q.y - q.x * p[i].y; } return Math.abs(a) / 2; }
+function inPoly(x, y, p) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j];
+  if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; }
+const sunit = e => ({ x: (e.clientX - cx) / R, y: (e.clientY - cy) / (R * KY) });
+
+function softNew() {
+  let key = softMode;
+  if (key === 'blind') { do { key = SORDER[Math.floor(Math.random() * SORDER.length)]; } while (key === lastSoft); }
+  lastSoft = key;
+  const T = SOFT[key];
+  document.body.style.background = T.bg; document.getElementById('name').textContent = T.name; PITCH = 1.18 * T.pitch;
+  const rx = T.round ? .84 : 1.02, ry = T.round ? .78 : .52, n = T.round ? 2.4 : 5;
+  const pts = [];
+  for (let i = 0; i < 80; i++) { const a = i / 80 * TAU, c = Math.cos(a), s = Math.sin(a), r = 1 / Math.pow(Math.pow(Math.abs(c / rx), n) + Math.pow(Math.abs(s / ry), n), 1 / n); pts.push({ x: c * r, y: s * r }); }
+  const rndIn = k => { for (let t = 0; t < 200; t++) { const x = rnd(-rx, rx) * k, y = rnd(-ry, ry) * k; if (inPoly(x / k * Math.min(1, k + .08), y / k * Math.min(1, k + .08), pts)) return { x, y }; } return { x: 0, y: 0 }; };
+  // 脆壳：切成不规则的小片，每片记住和邻居原来的距离，被拉开了就会裂
+  const seeds = [];
+  for (let t = 0; t < 8000 && seeds.length < 150; t++) { const x = rnd(-rx, rx), y = rnd(-ry, ry);
+    if (inPoly(x, y, pts) && seeds.every(s => Math.hypot(s[0] - x, s[1] - y) > .135)) seeds.push([x, y]); }
+  const outline = pts.map(p => [p.x, p.y]), cells = [];
+  for (const s of seeds) {
+    let poly = outline;
+    for (const t of seeds) { if (t === s) continue; const dx = t[0] - s[0], dy = t[1] - s[1]; if (dx * dx + dy * dy > .9) continue;
+      poly = clipHalf(poly, (s[0] + t[0]) / 2, (s[1] + t[1]) / 2, dx, dy); if (poly.length < 3) break; }
+    if (poly.length < 3) continue;
+    let mx = 0, my = 0; for (const p of poly) { mx += p[0]; my += p[1]; } mx /= poly.length; my /= poly.length;
+    const t1 = rnd(.08, .3);
+    cells.push({ x: mx, y: my, poly: poly.map(p => [p[0] - mx, p[1] - my]), st: 0, stress: 0, t1, t2: t1 + rnd(.4, .9), nb: [], tone: rnd(-.05, .05) });
+  }
+  for (const c of cells) c.nb = cells.filter(o => o !== c).map(o => ({ c: o, d0: Math.hypot(o.x - c.x, o.y - c.y) })).sort((a, b) => a.d0 - b.d0).slice(0, 3);
+  const beads = []; for (let i = 0; i < 46; i++) { const p = rndIn(.86); beads.push({ x: p.x, y: p.y, c: T.bead[i % T.bead.length], r: rnd(.02, .036) }); }
+  const driz = [];
+  for (let L = 0; L < 2; L++) { const line = [];
+    for (let j = 0; j <= 16; j++) { let x = -rx * .8 + j / 16 * rx * 1.6, y = (j % 2 ? 1 : -1) * ry * .5 * rnd(.6, 1) + (L ? .07 : -.07);
+      if (!inPoly(x, y, pts)) { x *= .8; y *= .5; } line.push({ x, y }); }
+    driz.push(line); }
+  const loose = [];
+  T.tops.forEach((kind, k) => loose.push({ kind, x: -rx * .7 + (k + .5) / T.tops.length * rx * 1.4 + rnd(-.04, .04), y: rnd(-ry * .4, ry * .4) * (T.round ? .8 : 1), vx: 0, vy: 0, on: true, t: 1, r: kind === 'cream' ? .15 : .12, rot: rnd(-.25, .25) }));
+  for (let i = 0; i < 70; i++) { const p = rndIn(.9); loose.push({ kind: 'spr', x: p.x, y: p.y, vx: 0, vy: 0, on: true, t: 1, r: .02, rot: rnd(0, TAU), c: T.spr[i % T.spr.length] }); }
+  const h0 = T.round ? .4 : .34;
+  sf = { T, pts, cells, beads, driz, loose, dents: [], h: h0, h0, area0: polyArea(pts), did: {}, mx: 0, my: 0 };
+  pointers.clear(); pop = 0; made++; document.getElementById('count').textContent = made; softStat();
+}
+const GEST = [['hold', '按住'], ['tap', '点'], ['rub', '搓'], ['pull', '拉']];
+function softStat() { const d = sf.did; document.getElementById('shellStat').textContent = GEST.every(g => d[g[0]]) ? '四种捏法都试过了' : GEST.map(g => g[1] + (d[g[0]] ? '✓' : '')).join(' · '); }
+function mark(k) { if (!sf.did[k]) { sf.did[k] = true; softStat(); buzz(12); } }
+// 软体上的所有东西（轮廓、壳、珠子、酱、装饰、捏痕）都跟着同一个变形一起动
+function warp(f) { const s = sf; for (const p of s.pts) f(p); for (const c of s.cells) if (c.st < 2) f(c); for (const b of s.beads) f(b);
+  for (const l of s.driz) for (const p of l) f(p); for (const o of s.loose) if (o.on) f(o); for (const d of s.dents) f(d); }
+function outward(o, far) {                        // 从软体里掉出去：落到边缘外面的台面上
+  const s = sf; let ux = o.x - s.mx, uy = o.y - s.my; const d = Math.hypot(ux, uy) || 1; ux /= d; uy /= d;
+  let x = o.x, y = o.y; for (let i = 0; i < 60 && inPoly(x, y, s.pts); i++) { x += ux * .05; y += uy * .05; }
+  o.fx = o.x; o.fy = o.y; o.x = x + ux * rnd(.04, far); o.y = y + uy * rnd(.04, far) + rnd(0, .1); o.on = false; o.t = 0; o.vx = o.vy = 0; o.rot += rnd(-1.2, 1.2);
+}
+function flakes(c) {                              // 一片壳碎了：几粒留在上面，几粒崩到台面上
+  const s = sf, col = rgba(mix(s.T.coat, [255, 255, 255], .6), 1);
+  if (s.loose.length > 620) return;
+  for (let i = 0; i < 3; i++) s.loose.push({ kind: 'flake', x: c.x + rnd(-.06, .06), y: c.y + rnd(-.06, .06), vx: 0, vy: 0, on: true, t: 1, r: rnd(.018, .034), rot: rnd(0, TAU), c: col });
+  for (let i = 0; i < 2; i++) { const o = { kind: 'flake', x: c.x, y: c.y, vx: 0, vy: 0, on: true, t: 1, r: rnd(.018, .034), rot: rnd(0, TAU), c: col }; outward(o, .4); s.loose.push(o); }
+}
+function softDown(e) {
+  const p = sunit(e); audio();
+  if (!inPoly(p.x, p.y, sf.pts)) return;
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  pointers.set(e.pointerId, { x: p.x, y: p.y, sx: p.x, sy: p.y, s: 0, h: 0, dt: 0, travel: 0, chunk: 0 }); ev.squish = .9;
+}
+function softMove(e) {
+  const q = pointers.get(e.pointerId); if (!q) return;
+  const p = sunit(e), s = sf; let dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy); if (d < 1e-4) return;
+  if (d > .3) { dx *= .3 / d; dy *= .3 / d; d = .3; }
+  const ox = q.x, oy = q.y;
+  warp(o => { const ax = o.x - ox, ay = o.y - oy, w = Math.exp(-(ax * ax + ay * ay) / .13); o.x += dx * w * .85; o.y += dy * w * .85; });   // 手指拖着附近的软泥一起走，所以能拉长
+  for (const c of s.cells) if (c.st < 2) { const k = Math.hypot(c.x - q.x, c.y - q.y); if (k < .32) c.stress += d * 1.1 * (1 - k / .32); }
+  for (const o of s.loose) if (o.on) { const ax = o.x - q.x, ay = o.y - q.y, k = Math.hypot(ax, ay); if (k < o.r + .1) { o.vx += dx * 12 + ax / (k + .02) * .5; o.vy += dy * 12 + ay / (k + .02) * .5; } }
+  q.x = p.x; q.y = p.y; q.travel += d; q.chunk += d;
+  if (q.chunk > .09) { q.chunk = 0; ev.squish = Math.max(ev.squish, .5); for (const c of s.cells) if (c.st === 2 && Math.hypot(c.x - q.x, c.y - q.y) < .3) { ev.ticks++; break; } }
+  const net = Math.hypot(q.x - q.sx, q.y - q.sy);
+  if (net > .6) mark('pull'); else if (q.travel > 1.5 && net < .45) mark('rub');
+  const bx = cx / R - .1, by0 = -(cy - 96) / (R * KY), by1 = (H - cy - 190) / (R * KY);
+  for (const o of s.pts) { o.x = clamp(o.x, -bx, bx); o.y = clamp(o.y, by0, by1); }
+}
+function softUp(e) {
+  const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7;
+  if (q.h < .25 && q.travel < .06) {              // 点一下：脆响，裂一小圈
+    mark('tap'); let n = 0;
+    for (const c of sf.cells) if (c.st < 2) { const k = Math.hypot(c.x - q.x, c.y - q.y); if (k < .34) { c.stress += .5 * (1 - k / .34); n++; } }
+    if (n) ev.cracks++; sf.dents.push({ x: q.x, y: q.y, a: .12 });
+  }
+}
+function softStep(dt) {
+  const s = sf; if (pop < 1) pop = Math.min(1, pop + dt * 3.2);
+  const A = polyArea(s.pts), lim = clamp((2.7 - A / s.area0) / 1.7, 0, 1);
+  s.mx = 0; s.my = 0; for (const p of s.pts) { s.mx += p.x; s.my += p.y; } s.mx /= s.pts.length; s.my /= s.pts.length;
+  for (const q of pointers.values()) {
+    q.h += dt; q.s = Math.min(1, q.s + dt * 6);
+    warp(o => { const ax = o.x - q.x, ay = o.y - q.y, d = Math.hypot(ax, ay); if (d < .62) { const w = 1 - d / .62, k = dt * .5 * w * w * lim * q.s; o.x += ax / (d + .06) * k; o.y += ay / (d + .06) * k; } });   // 按住：软泥从手指底下往四周挤
+    for (const c of s.cells) if (c.st < 2) { const k = Math.hypot(c.x - q.x, c.y - q.y); if (k < .3) c.stress += dt * 2.4 * (1 - k / .3) * (1 - k / .3) * q.s; }
+    for (const o of s.loose) if (o.on) { const ax = o.x - q.x, ay = o.y - q.y, k = Math.hypot(ax, ay); if (k < o.r + .09) { o.vx += ax / (k + .02) * dt * 9; o.vy += ay / (k + .02) * dt * 9; } }
+    q.dt += dt;
+    if (q.dt > .07) { q.dt = 0; let near = 0; for (const d of s.dents) if (Math.hypot(d.x - q.x, d.y - q.y) < .07) near++; if (near < 7 && s.dents.length < 150) s.dents.push({ x: q.x, y: q.y, a: .07 }); }
+    if (q.h > .8 && Math.hypot(q.x - q.sx, q.y - q.sy) < .2) mark('hold');
+  }
+  for (const c of s.cells) {
+    if (c.st === 2) continue;
+    let far = 0; for (const n of c.nb) if (n.c.st < 2) far = Math.max(far, Math.hypot(n.c.x - c.x, n.c.y - c.y) / n.d0);
+    if (far > 1.25) c.stress += (far - 1.25) * dt * 5;
+    if (c.st === 0 && (c.stress > c.t1 || far > 1.35)) { c.st = 1; ev.cracks++; }
+    else if (c.st === 1 && c.stress > c.t2) { c.st = 2; ev.crush++; flakes(c); }
+  }
+  for (const o of s.loose) {
+    if (!o.on) { if (o.t < 1) { o.t = Math.min(1, o.t + dt * 3.2); if (o.t === 1 && o.kind !== 'spr' && o.kind !== 'flake') ev.land = Math.max(ev.land, .6); } continue; }
+    if (o.vx || o.vy) { o.x += o.vx * dt; o.y += o.vy * dt; const k = Math.exp(-6 * dt); o.vx *= k; o.vy *= k; if (Math.abs(o.vx) + Math.abs(o.vy) < .01) o.vx = o.vy = 0; }
+    if ((pointers.size || o.vx || o.vy) && !inPoly(o.x, o.y, s.pts)) outward(o, .22);
+  }
+  if (pointers.size) { const n = s.pts.length, k = Math.min(.2, dt * 1.5);      // 边缘保持圆润
+    for (let i = 0; i < n; i++) { const a = s.pts[(i + n - 1) % n], b = s.pts[(i + 1) % n], p = s.pts[i]; p.x += ((a.x + b.x) / 2 - p.x) * k; p.y += ((a.y + b.y) / 2 - p.y) * k; } }
+  // 摊得越开就越薄；手指按着的时候再矮一点
+  s.h += (s.h0 * clamp(s.area0 / A, .28, 1) * (pointers.size ? .86 : 1) - s.h) * Math.min(1, dt * 10);
+}
+
+function drawTop(o, px, py, S) {
+  const z = o.r * S, k = o.kind;
+  g.save(); g.translate(px, py);
+  g.fillStyle = 'rgba(50,30,40,.2)'; g.beginPath(); g.ellipse(0, 0, z * .95, z * .4, 0, 0, TAU); g.fill();
+  g.rotate(o.on ? o.rot : o.rot * o.t);
+  if (k === 'strawberry') {
+    let gr = g.createLinearGradient(-z, -z * 1.9, z, 0); gr.addColorStop(0, '#F0546A'); gr.addColorStop(1, '#C3213A');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-z * 1.3, -z * .5, -z * 1.1, -z * 1.9, 0, -z * 1.75); g.bezierCurveTo(z * 1.1, -z * 1.9, z * 1.3, -z * .5, 0, 0); g.fill();
+    g.fillStyle = '#FFE08A'; for (let i = 0; i < 7; i++) { g.beginPath(); g.ellipse(Math.sin(i * 2.4) * z * .55, -z * (.35 + (i * .37 % 1) * 1.1), z * .05, z * .08, 0, 0, TAU); g.fill(); }
+    g.fillStyle = '#5E9E52'; g.beginPath(); g.ellipse(-z * .25, -z * 1.78, z * .34, z * .13, -.4, 0, TAU); g.ellipse(z * .25, -z * 1.78, z * .34, z * .13, .4, 0, TAU); g.fill();
+  } else if (k === 'cherry' || k === 'blueberry' || k === 'bean') {
+    const col = k === 'cherry' ? ['#D2283F', '#7E0E22'] : k === 'blueberry' ? ['#5A6CC0', '#28336E'] : ['#A04A4C', '#5E2228'], ry = k === 'bean' ? .62 : 1, rr = k === 'cherry' ? z : z * .85;
+    if (k === 'cherry') { g.strokeStyle = '#6B7A32'; g.lineWidth = z * .12; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, -rr * 1.7); g.quadraticCurveTo(z * .2, -z * 2.6, z * .7, -z * 3); g.stroke(); }
+    const gr = g.createRadialGradient(-rr * .35, -rr * (ry + .35), rr * .1, 0, -rr * ry, rr * 1.1); gr.addColorStop(0, col[0]); gr.addColorStop(1, col[1]);
+    g.fillStyle = gr; g.beginPath(); g.ellipse(0, -rr * ry, rr, rr * ry, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(-rr * .35, -rr * ry * 1.4, rr * .22, rr * .12, -.6, 0, TAU); g.fill();
+  } else if (k === 'cream') {
+    g.fillStyle = '#FFFDF8'; g.strokeStyle = 'rgba(190,170,180,.45)'; g.lineWidth = 1;
+    for (const b of [[-.55, -.38, .55], [.55, -.38, .55], [0, -.5, .7], [-.2, -1.0, .5], [.25, -1.02, .46], [0, -1.45, .3]]) { g.beginPath(); g.arc(b[0] * z, b[1] * z, b[2] * z, 0, TAU); g.fill(); g.stroke(); }
+    g.fillStyle = '#FFFDF8'; g.beginPath(); g.ellipse(0, -z * .6, z * .8, z * .5, 0, 0, TAU); g.fill();
+  } else {
+    for (const d of [-1, 1]) { g.save(); g.rotate(d * .6); g.fillStyle = d < 0 ? '#6FAE62' : '#8BC47A'; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(z * .75, -z * .9, 0, -z * 1.9); g.quadraticCurveTo(-z * .75, -z * .9, 0, 0); g.fill(); g.restore(); }
+  }
+  g.restore();
+}
+function softDraw() {
+  const s = sf, T = s.T;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
+  const S = R * (pop < 1 ? 1 - Math.pow(1 - pop, 3) * .35 : 1), hp = s.h * S;
+  const X = x => cx + x * S, Y = y => cy + y * S * KY;
+  const path = lvl => { g.beginPath(); s.pts.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.y) + lvl) : g.moveTo(X(p.x), Y(p.y) + lvl)); g.closePath(); };
+  const small = (o, px, py) => { g.save(); g.translate(px, py); g.rotate(o.rot); g.fillStyle = o.c;
+    if (o.kind === 'spr') { rrect(-S * .032, -S * .009, S * .064, S * .018, S * .009); g.fill(); }
+    else { const z = o.r * S; g.beginPath(); g.moveTo(-z, -z * .4); g.lineTo(z * .7, -z * .7); g.lineTo(z, z * .4); g.lineTo(-z * .5, z * .6); g.closePath(); g.fill(); g.strokeStyle = 'rgba(150,150,180,.35)'; g.lineWidth = .6; g.stroke(); }
+    g.restore(); };
+  const table = back => { for (const o of s.loose) { if (o.on || (o.y < s.my) !== back) continue;
+    const t = o.t, px = X(o.fx + (o.x - o.fx) * t), py = Y(o.fy + (o.y - o.fy) * t) + hp * t - Math.sin(t * Math.PI) * S * .16;
+    if (o.kind === 'spr' || o.kind === 'flake') small(o, px, py); else drawTop(o, px, py, S); } };
+  // 台面上的影子
+  g.save(); g.shadowColor = 'rgba(60,40,70,.3)'; g.shadowBlur = S * .22; g.shadowOffsetY = S * .05; g.fillStyle = 'rgba(60,40,70,.25)'; path(hp); g.fill(); g.restore();
+  table(true);
+  // 侧面：一层层往上叠，越靠下越暗
+  for (let i = 10; i >= 1; i--) { g.fillStyle = shade(-.24 + .014 * (10 - i), T.body); path(hp * i / 10); g.fill(); }
+  // 顶面
+  path(0); let gr = g.createLinearGradient(X(-1), Y(-.6), X(1), Y(.6)); gr.addColorStop(0, shade(.2, T.body)); gr.addColorStop(1, shade(-.02, T.body)); g.fillStyle = gr; g.fill();
+  g.save(); g.clip();
+  for (const d of s.dents) { const px = X(d.x), py = Y(d.y), r = S * .24; g.save(); g.translate(px, py); g.scale(1, KY);
+    gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, `rgba(90,50,70,${d.a})`); gr.addColorStop(1, 'rgba(90,50,70,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.restore(); }
+  for (const b of s.beads) { const px = X(b.x), py = Y(b.y), r = b.r * S; g.fillStyle = b.c; g.beginPath(); g.arc(px, py, r, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(px - r * .3, py - r * .35, r * .3, 0, TAU); g.fill(); }
+  // 半透明的脆壳：没裂的连成一片，裂了的露出白边
+  g.lineJoin = 'round';
+  for (const c of s.cells) { if (c.st === 2) continue;
+    g.beginPath(); c.poly.forEach((p, i) => i ? g.lineTo(X(c.x + p[0]), Y(c.y + p[1])) : g.moveTo(X(c.x + p[0]), Y(c.y + p[1]))); g.closePath();
+    const col = mix(T.coat, c.tone > 0 ? [255, 255, 255] : [120, 130, 170], Math.abs(c.tone) * (c.st ? 3 : 1));
+    if (c.st === 0) { g.fillStyle = g.strokeStyle = rgba(col, .66); g.lineWidth = 1.2; g.fill(); g.stroke(); }
+    else { g.fillStyle = rgba(col, .56); g.fill(); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.3; g.stroke(); } }
+  gr = g.createLinearGradient(X(-.9), Y(-.6), X(.2), Y(.3)); gr.addColorStop(0, 'rgba(255,255,255,.4)'); gr.addColorStop(.5, 'rgba(255,255,255,.08)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  // 淋酱：跟着软体一起被拉长
+  g.lineCap = 'round';
+  for (const pass of [0, 1]) { g.strokeStyle = pass ? 'rgba(255,255,255,.3)' : T.drizzle; g.lineWidth = pass ? S * .012 : S * .05;
+    for (const l of s.driz) { g.beginPath(); l.forEach((p, i) => { const px = X(p.x) - pass * S * .008, py = Y(p.y) - pass * S * .012;
+      if (!i) g.moveTo(px, py); else { const a = l[i - 1], ax = X(a.x) - pass * S * .008, ay = Y(a.y) - pass * S * .012; g.quadraticCurveTo(ax, ay, (ax + px) / 2, (ay + py) / 2); } }); g.stroke(); } }
+  g.restore();
+  g.lineWidth = 1.2; g.strokeStyle = shade(-.16, T.body); path(0); g.stroke();
+  // 上面的小东西，靠后的先画
+  const on = s.loose.filter(o => o.on).sort((a, b) => a.y - b.y);
+  for (const o of on) if (o.kind === 'spr' || o.kind === 'flake') small(o, X(o.x), Y(o.y));
+  for (const o of on) if (o.kind !== 'spr' && o.kind !== 'flake') drawTop(o, X(o.x), Y(o.y), S);
+  for (const q of pointers.values()) { const px = X(q.x), py = Y(q.y), r = S * .32; g.save(); g.translate(px, py); g.scale(1, KY);
+    gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, `rgba(70,40,60,${.22 * q.s})`); gr.addColorStop(1, 'rgba(70,40,60,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.restore(); }
+  table(false);
+}
+
 // ---------- 主循环 ----------
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2.5); W = window.innerWidth; H = window.innerHeight;
@@ -548,11 +778,11 @@ function resize() {
   R = Math.min(W * .28, H * .215); cx = W / 2; cy = H * .46;
 }
 addEventListener('resize', resize); resize();
-newToy(true); pop = 1;
+buildChips(); newToy(true); pop = 1;
 let last = performance.now();
 function frame(t) {
   const dt = Math.min(.033, (t - last) / 1000); last = t;
-  step(dt); flush(); draw();
+  if (form === 'soft') { softStep(dt); flush(); softDraw(); } else { step(dt); flush(); draw(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
