@@ -80,6 +80,7 @@
   <div>
     <h1>捏捏小铺</h1>
     <div class="sub" id="sub">按住不放，先裂后碎再压扁。捏烂了就点重置。</div>
+  <div id="dbg" style="font-size:10px;opacity:.55;margin-top:2px">v20 · 开关 0</div>
   </div>
   <div class="stat"><span id="name">草莓薄脆</span> · 第 <b id="count">1</b> 颗<br><span id="shellStat">脆皮完好</span><div id="meter"><i></i></div></div>
 </header>
@@ -242,7 +243,7 @@ function buzz(pat) {
   buzzFree = n + (Array.isArray(pat) ? pat.reduce((x, y) => x + y, 0) : pat) + 45;
   try {
     if (navigator.vibrate) navigator.vibrate(Array.isArray(pat) ? pat.map((v, i) => i % 2 ? v : Math.max(18, Math.round(v * 1.8))) : Math.max(18, Math.round(pat * 1.8)));
-    else { hapTick(); if (Array.isArray(pat)) { let t = 0; for (let i = 0; i + 2 < pat.length + 1; i += 2) { t += pat[i] + (pat[i + 1] || 0) + 40; if (i + 2 < pat.length) setTimeout(hapTick, t); } } }
+    // iPhone 没有震动接口：触感改由手指直接点到 #hapSw 这个系统开关来给，这里不再用程序代点，免得互相干扰
   } catch (e) {}
 }
 // iPhone 的浏览器没有震动接口，只能借系统开关的触感，而且必须在手指事件里当场触发
@@ -508,6 +509,7 @@ bs.addEventListener('click', () => {
   if (master) master.gain.value = soundOn ? .9 : 0;
   if (soundOn) { unlock(); sfx.crack(1); }
 });
+{ let n = 0; document.getElementById('hapSw').addEventListener('change', () => { document.getElementById('dbg').textContent = 'v20 · 开关 ' + (++n); }); }   // 临时的排查标记：版本号和开关被拨动的次数
 const chips = document.getElementById('chips'), forms = document.getElementById('forms');
 function fresh() { if (form === 'soft') softNew(); else if (form === 'bun' || form === 'doll') bunNew(); else { rantEl.classList.remove('show'); newToy(); } }
 const shelf = document.getElementById('shelf'), grip = document.getElementById('grip'), thumbCache = {};
