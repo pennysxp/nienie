@@ -80,7 +80,6 @@
   <div>
     <h1>捏捏小铺</h1>
     <div class="sub" id="sub">按住不放，先裂后碎再压扁。捏烂了就点重置。</div>
-  <div id="dbg" style="font-size:10px;opacity:.55;margin-top:2px">v23 · 按下 0 · 开关 0</div>
   </div>
   <div class="stat"><span id="name">草莓薄脆</span> · 第 <b id="count">1</b> 颗<br><span id="shellStat">脆皮完好</span><div id="meter"><i></i></div></div>
 </header>
@@ -512,7 +511,7 @@ bs.addEventListener('click', () => {
 // 手指落在哪个开关上，点一下它会拨动；按住横着拖一小段，它也会跟着拨过去，每拨一次震一下。
 // 按下、移动、抬起再原样转给下面的舞台去捏。
 { const hg = document.getElementById('hapGrid'); let n = 0, k = 0;
-  const show = () => { document.getElementById('dbg').textContent = 'v23 · 按下 ' + k + ' · 开关 ' + n; };
+  const show = () => {};
   const mk = () => { const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; return i; };
   const fit = () => { hg.textContent = ''; const pr = mk(); hg.appendChild(pr); const w = pr.offsetWidth || 51, h = pr.offsetHeight || 31; hg.removeChild(pr);
     let cw = 56, ch = 34; const W0 = window.innerWidth, H0 = window.innerHeight; while (Math.ceil(W0 / cw) * Math.ceil(H0 / ch) > 520) { cw *= 1.15; ch *= 1.15; }
