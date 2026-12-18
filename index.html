@@ -10,6 +10,8 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #F6E4E1; color: var(--ink); transition: background .5s;
     font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #hapWrap { display: contents; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #hapSw { position: fixed; left: 0; top: 0; opacity: 0; pointer-events: none; z-index: 0; }
   canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
   #awning { position: fixed; left: 0; right: 0; top: 0; height: 24px; pointer-events: none; z-index: 2;
     background: radial-gradient(circle at 22px 0, #F2A391 21px, transparent 22px) 0 0 / 88px 24px repeat-x,
@@ -72,7 +74,8 @@
 </style>
 </head>
 <body>
-<canvas id="stage" aria-label="一颗可以捏碎的脆皮捏捏"></canvas>
+<!-- iPhone 的网页只有手指真的点到系统开关才有触感，所以把舞台包在开关的标签里：点玩偶等于点了这个看不见的开关 -->
+<label id="hapWrap"><canvas id="stage" aria-label="一颗可以捏碎的脆皮捏捏"></canvas><input id="hapSw" type="checkbox" switch tabindex="-1" aria-hidden="true"></label>
 <header>
   <div>
     <h1>捏捏小铺</h1>
@@ -245,8 +248,6 @@ function buzz(pat) {
 // iPhone 的浏览器没有震动接口，只能借系统开关的触感，而且必须在手指事件里当场触发
 const noVib = !navigator.vibrate; let hapLast = 0;
 function hapNow(gap) { if (!noVib) return; const n = performance.now(); if (n - hapLast < gap) return; hapLast = n; hapTick(); }
-for (const pr of [['touchstart', 40], ['touchmove', 90], ['touchend', 40], ['pointerup', 40], ['click', 40]])
-  addEventListener(pr[0], e => { if (e.isTrusted) hapNow(pr[1]); }, { capture: true, passive: true });
 function flush() {
   const t = performance.now();
   crackAcc += ev.cracks; crushAcc += ev.crush;
