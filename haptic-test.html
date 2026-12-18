@@ -3,56 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>震动测试</title>
+<title>震动测试 2</title>
 <style>
-  body { margin: 0; padding: 20px 18px 60px; font: 16px/1.6 -apple-system, "PingFang SC", sans-serif; background: #FBF4E8; color: #3B2A20; }
+  body { margin: 0; padding: 20px 18px 80px; font: 16px/1.6 -apple-system, "PingFang SC", sans-serif; background: #FBF4E8; color: #3B2A20; -webkit-user-select: none; user-select: none; }
   h1 { font-size: 20px; margin: 0 0 6px; }
   p { margin: 0 0 14px; color: #6b5a4e; font-size: 14px; }
-  .row { background: #fff; border: 1px solid #E4D2B8; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-  .row b { display: block; margin-bottom: 4px; }
-  .row small { display: block; color: #8a7767; margin-bottom: 10px; }
-  button { font: inherit; width: 100%; padding: 16px; border-radius: 12px; border: 2px solid #A77443; background: #F5E0C0; color: #3B2A20; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  button:active { background: #EBCDA3; }
-  .n { float: right; font-variant-numeric: tabular-nums; color: #A77443; }
-  input[switch] { transform: scale(1.8); transform-origin: left center; margin: 10px 0 10px 4px; }
-  label.big { display: flex; align-items: center; gap: 50px; padding: 10px 0; }
+  .row { position: relative; background: #fff; border: 1px solid #E4D2B8; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+  .row b { font-size: 18px; }
+  .n { float: right; font-size: 13px; color: #A77443; font-variant-numeric: tabular-nums; }
+  .pad { display: block; box-sizing: border-box; width: 100%; height: 76px; margin-top: 8px; border-radius: 12px; border: 2px solid #A77443; background: #F5E0C0;
+    text-align: center; line-height: 72px; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+  canvas.pad { touch-action: none; }
+  .box { position: relative; }
 </style>
 </head>
 <body>
-<h1>iPhone 震动测试</h1>
-<p>用 Safari 打开。从上到下每个试两三下，记住哪几个编号有轻轻的“哒”。右边的数字会跳，说明点到了。</p>
-
-<div class="row"><b>1 号 · 直接拨开关</b><small>用手指拨下面这个开关</small>
-  <input type="checkbox" switch id="s1"></div>
-
-<div class="row"><b>2 号 · 点文字带动开关</b><small>点“点这行字”，不要碰开关本身</small>
-  <label class="big"><span>点这行字</span><input type="checkbox" switch></label></div>
-
-<div class="row"><b>3 号 <span class="n" id="n3">0</span></b><small>点按钮</small><button id="b3">点我</button></div>
-<div class="row"><b>4 号 <span class="n" id="n4">0</span></b><small>点按钮</small><button id="b4">点我</button></div>
-<div class="row"><b>5 号 <span class="n" id="n5">0</span></b><small>点按钮</small><button id="b5">点我</button></div>
-<div class="row"><b>6 号 <span class="n" id="n6">0</span></b><small>按住按钮，手指在上面来回滑</small><button id="b6">按住滑动</button></div>
+<h1>震动测试 第二轮</h1>
+<p>用 Safari 打开。每一格点两三下黄色区域（点一下就抬手）。告诉我两件事：哪几个字母有“哒”；哪几个字母右边的数字<b>不</b>跳。I 和 J 另外再试一下按住左右滑。</p>
+<div id="list"></div>
 
 <script>
-// 做法 A：每次新建一个隐藏的开关，点它的 label，再删掉
-function tickFresh() {
-  const l = document.createElement('label'); l.ariaHidden = 'true'; l.style.display = 'none';
-  const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i);
-  document.head.appendChild(l); l.click(); document.head.removeChild(l);
+const list = document.getElementById('list');
+function sw(css) { const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; if (css) i.style.cssText = css; return i; }
+function row(letter, build) {
+  const r = document.createElement('div'); r.className = 'row';
+  const n = document.createElement('span'); n.className = 'n'; n.textContent = '拨动 0 次';
+  const b = document.createElement('b'); b.textContent = letter;
+  r.append(n, b); list.appendChild(r);
+  let c = 0; const input = build(r);
+  input.addEventListener('change', () => { c++; n.textContent = '拨动 ' + c + ' 次'; });
 }
-// 做法 B：页面里留一个看不见的开关，反复点它的 label
-let keepL = null;
-function tickKept() {
-  if (!keepL) { keepL = document.createElement('label'); keepL.style.cssText = 'position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';
-    const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); keepL.appendChild(i); document.body.appendChild(keepL); }
-  keepL.click();
-}
-const bump = id => { const e = document.getElementById(id); e.textContent = +e.textContent + 1; };
-document.getElementById('b3').addEventListener('click', () => { tickFresh(); bump('n3'); });              // 3：click 里用做法 A
-document.getElementById('b4').addEventListener('touchend', () => { tickFresh(); bump('n4'); });           // 4：touchend 里用做法 A
-document.getElementById('b5').addEventListener('click', () => { tickKept(); bump('n5'); });               // 5：click 里用做法 B
-let last = 0;
-document.getElementById('b6').addEventListener('touchmove', () => { const t = performance.now(); if (t - last < 90) return; last = t; tickFresh(); bump('n6'); }, { passive: true });  // 6：滑动中
+function pad(tag) { const p = document.createElement(tag || 'span'); p.className = 'pad'; if (tag !== 'canvas') p.textContent = '点这里'; return p; }
+function labelled(r, p, input, labelCss) { const l = document.createElement('label'); if (labelCss) l.style.cssText = labelCss; l.append(p, input); r.appendChild(l); return input; }
+function shopCanvas() { const p = pad('canvas'); p.addEventListener('pointerdown', e => { try { p.setPointerCapture(e.pointerId); } catch (_) {} }); p.addEventListener('pointermove', () => {}); return p; }
+
+// A 对照：点黄块带动一个看得见的开关
+row('A', r => labelled(r, pad(), sw('margin:8px 0 0')));
+// B 开关透明，但还占着位置
+row('B', r => labelled(r, pad(), sw('opacity:0;margin:8px 0 0')));
+// C 开关几乎透明
+row('C', r => labelled(r, pad(), sw('opacity:.02;margin:8px 0 0')));
+// D 小铺现在的写法：开关透明、固定在屏幕左上角、不接收手指
+row('D', r => labelled(r, pad(), sw('position:fixed;left:0;top:0;opacity:0;pointer-events:none'), 'display:contents'));
+// E 开关看得见，但被裁到只剩 1 像素
+row('E', r => { const clip = document.createElement('span'); clip.style.cssText = 'position:absolute;right:8px;bottom:8px;width:1px;height:1px;overflow:hidden'; const i = sw(); clip.appendChild(i);
+  const l = document.createElement('label'); l.append(pad(), clip); r.appendChild(l); return i; });
+// F 黄块换成小铺那样的画布（禁用系统手势、抓住手指），开关看得见
+row('F', r => labelled(r, shopCanvas(), sw('margin:8px 0 0')));
+// G 画布，但不抓住手指，开关看得见
+row('G', r => { const p = pad('canvas'); return labelled(r, p, sw('margin:8px 0 0')); });
+// H 画布 + 小铺现在的隐藏写法
+row('H', r => labelled(r, shopCanvas(), sw('position:fixed;left:0;top:0;opacity:0;pointer-events:none'), 'display:contents'));
+// I 不用标签：把一个透明的开关放大，直接盖在黄块上，手指点到的就是开关
+function cover(r, op) { const box = document.createElement('div'); box.className = 'box'; const p = pad('div'); const i = sw('position:absolute;left:0;top:8px;margin:0;width:51px;height:31px;transform-origin:0 0;opacity:' + op);
+  box.append(p, i); r.appendChild(box); requestAnimationFrame(() => { const w = p.offsetWidth, h = p.offsetHeight; i.style.transform = 'scale(' + (w / 51) + ',' + (h / 31) + ')'; }); return i; }
+row('I', r => cover(r, 0));
+// J 同上，开关几乎透明
+row('J', r => cover(r, .02));
 </script>
 </body>
 </html>
