@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>震动测试</title>
+<style>
+  body { margin: 0; padding: 20px 18px 60px; font: 16px/1.6 -apple-system, "PingFang SC", sans-serif; background: #FBF4E8; color: #3B2A20; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { margin: 0 0 14px; color: #6b5a4e; font-size: 14px; }
+  .row { background: #fff; border: 1px solid #E4D2B8; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .row b { display: block; margin-bottom: 4px; }
+  .row small { display: block; color: #8a7767; margin-bottom: 10px; }
+  button { font: inherit; width: 100%; padding: 16px; border-radius: 12px; border: 2px solid #A77443; background: #F5E0C0; color: #3B2A20; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:active { background: #EBCDA3; }
+  .n { float: right; font-variant-numeric: tabular-nums; color: #A77443; }
+  input[switch] { transform: scale(1.8); transform-origin: left center; margin: 10px 0 10px 4px; }
+  label.big { display: flex; align-items: center; gap: 50px; padding: 10px 0; }
+</style>
+</head>
+<body>
+<h1>iPhone 震动测试</h1>
+<p>用 Safari 打开。从上到下每个试两三下，记住哪几个编号有轻轻的“哒”。右边的数字会跳，说明点到了。</p>
+
+<div class="row"><b>1 号 · 直接拨开关</b><small>用手指拨下面这个开关</small>
+  <input type="checkbox" switch id="s1"></div>
+
+<div class="row"><b>2 号 · 点文字带动开关</b><small>点“点这行字”，不要碰开关本身</small>
+  <label class="big"><span>点这行字</span><input type="checkbox" switch></label></div>
+
+<div class="row"><b>3 号 <span class="n" id="n3">0</span></b><small>点按钮</small><button id="b3">点我</button></div>
+<div class="row"><b>4 号 <span class="n" id="n4">0</span></b><small>点按钮</small><button id="b4">点我</button></div>
+<div class="row"><b>5 号 <span class="n" id="n5">0</span></b><small>点按钮</small><button id="b5">点我</button></div>
+<div class="row"><b>6 号 <span class="n" id="n6">0</span></b><small>按住按钮，手指在上面来回滑</small><button id="b6">按住滑动</button></div>
+
+<script>
+// 做法 A：每次新建一个隐藏的开关，点它的 label，再删掉
+function tickFresh() {
+  const l = document.createElement('label'); l.ariaHidden = 'true'; l.style.display = 'none';
+  const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i);
+  document.head.appendChild(l); l.click(); document.head.removeChild(l);
+}
+// 做法 B：页面里留一个看不见的开关，反复点它的 label
+let keepL = null;
+function tickKept() {
+  if (!keepL) { keepL = document.createElement('label'); keepL.style.cssText = 'position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';
+    const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); keepL.appendChild(i); document.body.appendChild(keepL); }
+  keepL.click();
+}
+const bump = id => { const e = document.getElementById(id); e.textContent = +e.textContent + 1; };
+document.getElementById('b3').addEventListener('click', () => { tickFresh(); bump('n3'); });              // 3：click 里用做法 A
+document.getElementById('b4').addEventListener('touchend', () => { tickFresh(); bump('n4'); });           // 4：touchend 里用做法 A
+document.getElementById('b5').addEventListener('click', () => { tickKept(); bump('n5'); });               // 5：click 里用做法 B
+let last = 0;
+document.getElementById('b6').addEventListener('touchmove', () => { const t = performance.now(); if (t - last < 90) return; last = t; tickFresh(); bump('n6'); }, { passive: true });  // 6：滑动中
+</script>
+</body>
+</html>
