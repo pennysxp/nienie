@@ -45,8 +45,9 @@
   .seg { display: flex; gap: 4px; margin: 12px 0 0; }
   .seg button { flex: 1; border: 1px solid var(--wood3); border-bottom: 0; background: var(--wood2); color: var(--ink); font-size: 13px; padding: 8px 2px; border-radius: 10px 10px 0 0; white-space: nowrap; }
   .seg button.on { background: #F5E0C0; font-weight: 600; }
-  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 8px; padding: 12px 10px 18px; background: #F5E0C0; border: 1px solid var(--wood3); border-radius: 0 0 12px 12px; }
-  .chips button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px 5px; border-radius: 10px;
+  .chips { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 12px 10px 18px; background: #F5E0C0; border: 1px solid var(--wood3); border-radius: 0 0 12px 12px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button { flex: 0 0 calc((100% - 32px) / 4.45); scroll-snap-align: start; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px 5px; border-radius: 10px;
     background: var(--card); border: 1px solid #E2C59E; font-size: 11px; line-height: 1.25; color: var(--ink); }
   .chips button::after { content: ""; position: absolute; left: -6px; right: -6px; bottom: -10px; height: 6px; background: var(--wood2); border-radius: 2px; box-shadow: 0 2px 0 var(--wood3); }
   .chips button.on { background: #FFE7B0; border-color: #E39A2D; box-shadow: 0 0 0 2px #E39A2D; font-weight: 600; }
@@ -64,8 +65,8 @@
     #shelfBody { order: 2; flex: 1; max-height: none; overflow-y: auto; }
     #shelf.open #shelfBody { max-height: none; }
     .shelfTitle { display: block; text-align: center; font-weight: 700; font-size: 16px; letter-spacing: .14em; }
-    .chips { grid-template-columns: repeat(3, 1fr); }
-    .chips button { font-size: 12px; }
+    .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 8px; overflow: visible; }
+    .chips button { flex: none; font-size: 12px; }
   }
   button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 </style>
@@ -75,7 +76,7 @@
 <header>
   <div>
     <h1>捏捏小铺</h1>
-    <div class="sub" id="sub">按住不放，先裂后碎再压扁。捏烂了就换一颗。</div>
+    <div class="sub" id="sub">按住不放，先裂后碎再压扁。捏烂了就点重置。</div>
   </div>
   <div class="stat"><span id="name">草莓薄脆</span> · 第 <b id="count">1</b> 颗<br><span id="shellStat">脆皮完好</span><div id="meter"><i></i></div></div>
 </header>
@@ -85,7 +86,7 @@
   <div id="bar">
     <button id="cur" type="button" aria-label="换款式"><span id="curThumb"></span><span id="curName"><span id="curLabel"></span><small>点这里换款式</small></span></button>
     <div class="acts">
-      <button id="btn-new" class="primary" type="button">换一颗</button>
+      <button id="btn-new" class="primary" type="button" aria-label="重置，恢复成刚拿出来的样子">↻ 重置</button>
       <button id="btn-sound" class="on" type="button" aria-pressed="true">声音</button>
     </div>
   </div>
@@ -145,7 +146,7 @@ const perm = new Float32Array(NO);               // 被压出去、不会弹回�
 const lump = new Float32Array(NO);               // 每个方向挤出去的难易不一样，边缘才会坑坑洼洼
 const wob = new Float32Array(NO), wv = new Float32Array(NO);   // 一点点会消失的晃动
 let cells = [], crumbs = [], specks = [], blobs = [];
-let spread = 0, pressT = 0, pop = 1, made = 0;
+let spread = 0, pressT = 0, pop = 1, made = 0, keep = false;   // keep：点“重置”时保持当前这一个，不重新抽
 const pointers = new Map();
 const dentCv = document.createElement('canvas'); dentCv.width = dentCv.height = 384;
 const dg = dentCv.getContext('2d');
@@ -282,10 +283,10 @@ function clipHalf(poly, mx, my, nx, ny) {
 const baseAt = a => { let u = a / TAU * NO; u = ((u % NO) + NO) % NO; const i = Math.floor(u) % NO, f = u - Math.floor(u); return base[i] * (1 - f) + base[(i + 1) % NO] * f; };
 function newToy(first) {
   let key = mode;
-  if (mode === 'blind') { do { key = ORDER[Math.floor(Math.random() * ORDER.length)]; } while (key === lastKey); }
+  if (mode === 'blind') { if (keep && lastKey) key = lastKey; else do { key = ORDER[Math.floor(Math.random() * ORDER.length)]; } while (key === lastKey); }
   const st = STYLES[key];
   if (st.variants) {
-    let n; do { n = Math.floor(Math.random() * st.variants.length); } while (n === lastVar && key === lastKey);
+    let n; if (keep && key === lastKey && lastVar >= 0) n = lastVar; else do { n = Math.floor(Math.random() * st.variants.length); } while (n === lastVar && key === lastKey);
     if (first) n = 0;
     lastVar = n; F = Object.assign({}, st, st.variants[n]);
   } else F = st;
@@ -326,14 +327,14 @@ function newToy(first) {
   const cnt = F.speckKind === 'bean' ? 26 : F.speckKind === 'dot' ? 110 : F.speckKind === 'none' ? 0 : 70;
   for (let i = 0; i < cnt; i++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * .88 * baseAt(a);
     specks.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, s: rnd(.012, .028), r: Math.random() * TAU, c: F.speck[i % F.speck.length], l: rnd(1.4, 3) }); }
-  made++; document.getElementById('count').textContent = made;
+  if (!keep) made++; document.getElementById('count').textContent = made;
   updateStat();
 }
 function updateStat() {
   let cracked = 0, crushed = 0; for (const c of cells) { if (c.st >= 1) cracked++; if (c.st >= 2) crushed++; }
   const el = document.getElementById('shellStat');
   if (!cracked) el.textContent = '脆皮完好';
-  else if (crushed >= cells.length) el.textContent = '捏烂了，换一颗吧';
+  else if (crushed >= cells.length) el.textContent = '捏烂了，点重置再来';
   else el.textContent = '捏碎 ' + Math.round(crushed / cells.length * 100) + '%';
 }
 
@@ -499,7 +500,7 @@ cv.addEventListener('pointermove', e => {
 function lift(e) { if (form === 'soft') return softUp(e); if (form === 'bun' || form === 'doll') return bunUp(e); const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); ev.land = .7; poke(q, .22); }
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.getElementById('btn-new').addEventListener('click', () => { unlock(); fresh(); sfx.fresh(); });
+document.getElementById('btn-new').addEventListener('click', () => { unlock(); keep = true; try { fresh(); } finally { keep = false; } sfx.fresh(); });
 const bs = document.getElementById('btn-sound');
 bs.addEventListener('click', () => {
   soundOn = !soundOn; bs.classList.toggle('on', soundOn); bs.setAttribute('aria-pressed', String(soundOn));
@@ -549,11 +550,12 @@ function buildChips() {                           // 款式按钮跟着当前的
     chips.appendChild(b);
   }
   setCur();
+  { const on = chips.querySelector('.on'); if (on) chips.scrollLeft = Math.max(0, on.offsetLeft - chips.offsetLeft - chips.clientWidth / 2 + on.offsetWidth / 2); }   // 手机上一排可滑动，把选中的那款滑到中间
 }
 for (const b of forms.children) b.addEventListener('click', () => {
   form = b.dataset.f; pointers.clear();
   for (const o of forms.children) { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }
-  document.getElementById('sub').textContent = form === 'soft' ? '按住、点、搓、拉都试试。' : form === 'bun' ? '按扁它，拉长它，松手会弹回来。' : form === 'doll' ? '捏它，扯它的衣服和包。' : '按住不放，先裂后碎再压扁。捏烂了就换一颗。';
+  document.getElementById('sub').textContent = form === 'soft' ? '按住、点、搓、拉都试试。' : form === 'bun' ? '按扁它，拉长它，松手会弹回来。' : form === 'doll' ? '捏它，扯它的衣服和包。' : '按住不放，先裂后碎再压扁。捏烂了就点重置。';
   buildChips(); unlock(); fresh(); sfx.fresh();
 });
 
@@ -684,7 +686,7 @@ const sunit = e => ({ x: (e.clientX - cx) / R, y: (e.clientY - cy) / (R * KY) })
 
 function softNew() {
   let key = softMode;
-  if (key === 'blind') { do { key = SORDER[Math.floor(Math.random() * SORDER.length)]; } while (key === lastSoft); }
+  if (key === 'blind') { if (keep && lastSoft) key = lastSoft; else do { key = SORDER[Math.floor(Math.random() * SORDER.length)]; } while (key === lastSoft); }
   lastSoft = key;
   const T = SOFT[key];
   document.body.style.background = T.bg; document.getElementById('name').textContent = T.name; PITCH = 1.18 * T.pitch;
@@ -718,7 +720,7 @@ function softNew() {
   for (let i = 0; i < 70; i++) { const p = rndIn(.9); loose.push({ kind: 'spr', x: p.x, y: p.y, vx: 0, vy: 0, on: true, t: 1, r: .02, rot: rnd(0, TAU), c: T.spr[i % T.spr.length] }); }
   const h0 = T.round ? .4 : .34;
   sf = { T, pts, cells, beads, driz, loose, dents: [], h: h0, h0, area0: polyArea(pts), did: {}, mx: 0, my: 0 };
-  pointers.clear(); pop = 0; made++; document.getElementById('count').textContent = made; softStat();
+  pointers.clear(); pop = 0; if (!keep) made++; document.getElementById('count').textContent = made; softStat();
 }
 const GEST = [['hold', '按住'], ['tap', '点'], ['rub', '搓'], ['pull', '拉']];
 function softStat() { const d = sf.did; document.getElementById('shellStat').textContent = GEST.every(g => d[g[0]]) ? '四种捏法都试过了' : GEST.map(g => g[1] + (d[g[0]] ? '✓' : '')).join(' · '); }
@@ -912,8 +914,8 @@ const BORDER = ['paw', 'chick'], BASE = .72, TOES = [-1.05, -.37, .37, 1.05];
 let bn = null, lastBun = '', bunMode = 'paw';
 function bunNew() {
   let key = bunMode, fit = null;
-  if (form === 'doll') { key = 'capy'; fit = dollMode; if (fit === 'blind') { do { fit = DORDER[Math.floor(Math.random() * DORDER.length)]; } while (fit === lastDoll); } lastDoll = fit; }
-  else { if (key === 'blind') { do { key = BORDER[Math.floor(Math.random() * BORDER.length)]; } while (key === lastBun); } lastBun = key; }
+  if (form === 'doll') { key = 'capy'; fit = dollMode; if (fit === 'blind') { if (keep && lastDoll) fit = lastDoll; else do { fit = DORDER[Math.floor(Math.random() * DORDER.length)]; } while (fit === lastDoll); } lastDoll = fit; }
+  else { if (key === 'blind') { if (keep && lastBun) key = lastBun; else do { key = BORDER[Math.floor(Math.random() * BORDER.length)]; } while (key === lastBun); } lastBun = key; }
   rantEl.classList.toggle('show', form === 'doll');
   const T = BUN[key];
   document.body.style.background = T.bg; document.getElementById('name').textContent = T.name; PITCH = 1.18 * T.pitch;
@@ -933,7 +935,7 @@ function bunNew() {
     for (const [type, col] of OUTFITS[fit].items) { const h = HIT[type], rips = []; for (let i = 0; i < 3; i++) rips.push([h[0] + rnd(-.3, .3), h[1] + rnd(-.12, .12), rnd(-.6, .6)]);
       bn.items.push({ type, col, x: h[0], y: h[1], r: h[2], s: 0, st: 0, rips }); }
     document.getElementById('name').textContent = T.name + ' · ' + OUTFITS[fit].chip; }
-  pointers.clear(); pop = 0; made++; document.getElementById('count').textContent = made; bunStat();
+  pointers.clear(); pop = 0; if (!keep) made++; document.getElementById('count').textContent = made; bunStat();
 }
 function bunStat() { const b = bn; let t = b.n ? '捏扁了 ' + b.n + ' 下' : '还没下手';
   if (b.items.length) t = b.off >= b.items.length ? '全扯光了 · 捏扁 ' + b.n + ' 下' : b.off ? t + ' · 扯掉 ' + b.off + ' 件' : t; if (b.stg) t = b.stage > 1 ? '全扯光了 · 捏扁 ' + b.n + ' 下' : '衣服还剩 ' + (b.pct == null ? 100 : b.pct) + '%' + (b.stage ? ' · 已扯破' : ''); document.getElementById('shellStat').textContent = t; }
